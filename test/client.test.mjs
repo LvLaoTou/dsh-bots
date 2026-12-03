@@ -3367,9 +3367,9 @@ test('threads: a Host that runs another Bots than this page says to restart Harn
   const stale = await threadsChat({ state: { botsVersion: '0.9.0' } });
   const [banner] = findAll(stale.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined);
   assert.equal(banner?.props['data-dsh-bots-version-stale'], '0.9.0');
-  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.21\.1\. Quit and reopen Harness/);
+  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.21\.2\. Quit and reopen Harness/);
   stale.hooks.runCleanups();
-  for (const state of [{ botsVersion: '0.21.1' }, { version: 7 }, {}]) {
+  for (const state of [{ botsVersion: '0.21.2' }, { version: 7 }, {}]) {
     const v = await threadsChat({ state });
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined).length, 0, JSON.stringify(state));
     v.hooks.runCleanups();
@@ -3528,6 +3528,11 @@ test('0.19: a member becomes lead by its switch, and the lead goes first', async
   click(v.tree, 'data-dsh-bots-project-member', 'bot-b');
   await v.rerender();
   const leads = () => findAll(v.tree, (n) => n.props['data-dsh-bots-project-lead'] !== undefined).map((n) => n.props['data-dsh-bots-project-lead']);
+  // The picker shows what the person calls the bot, not only the handle they type (Bots 0.21.2).
+  const chip = (id) => collect(findAll(v.tree, (n) => n.props['data-dsh-bots-project-member'] === id)[0]).join(' ');
+  assert.match(chip('bot-a'), /Ada/);
+  assert.match(chip('bot-a'), /@ada/);
+  assert.match(collect(findAll(v.tree, (n) => n.props['data-dsh-bots-project-lead'] === 'bot-a')[0]).join(' '), /Ada · @ada/);
   assert.deepEqual(leads(), ['bot-a', 'bot-b']);
   const sw = (id) => findAll(v.tree, (n) => n.props['data-dsh-bots-project-lead-switch'] === id)[0];
   assert.equal(sw('bot-a').props['aria-checked'], true);

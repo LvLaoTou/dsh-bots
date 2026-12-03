@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.21.1';
+    const BOTS_VERSION = '0.21.2';
     /** How close to a new topic Harness closing the panel counts as caused by it (it archived the conversation behind). */
     const ROTATE_WINDOW_MS = 3000;
     const R = '/__dsh_bots/';
@@ -4146,7 +4146,14 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                             onClick: () => toggleMember(b.id),
                             style: { display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' },
                           },
-                          h('span', null, `@${b.handle}`),
+                          // Its name and its handle: the handle is what `@` needs, the name is what the
+                          // person calls it (Bots 0.21.2).
+                          h(
+                            'span',
+                            { style: { display: 'inline-flex', alignItems: 'baseline', gap: 5, minWidth: 0 } },
+                            b.name && b.name !== b.handle ? h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, b.name) : null,
+                            h('span', { style: { fontSize: TINY, opacity: 0.7 } }, `@${b.handle}`),
+                          ),
                           lead === b.id ? h('span', { style: { fontSize: TINY, opacity: 0.7 } }, t('projectMemberLead')) : null,
                         ),
                       ),
@@ -4164,7 +4171,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                             return h(
                               'div',
                               { key: id, 'data-dsh-bots-project-lead': id, style: { display: 'flex', alignItems: 'center', gap: 8 } },
-                              h('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: SMALL } }, `@${b.handle}`),
+                              h('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: SMALL } }, b.name && b.name !== b.handle ? `${b.name} · @${b.handle}` : `@${b.handle}`),
                               h('span', { style: { flex: 'none', fontSize: TINY, color: isLead ? C.muted : C.faint } }, t('projectLeadSwitch')),
                               h(Switch, { on: isLead, disabled: isLead, title: t('projectLeadSwitch'), 'data-dsh-bots-project-lead-switch': id, onChange: () => makeLead(id) }),
                             );
@@ -8454,7 +8461,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                         style: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', border: 0, background: 'transparent', cursor: 'pointer', textAlign: 'left', width: '100%' },
                       },
                       h('span', { style: { width: 8, height: 8, borderRadius: '50%', background: m.avatar?.color ?? C.muted, flex: 'none' } }),
-                      h('span', { style: { fontSize: SMALL, fontWeight: m.lead ? 700 : 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, [`@${m.handle}`, m.lead ? ` ${t('projectMemberLead')}` : ''].join('')),
+                      // Name first, then the handle the person types with `@` (Bots 0.21.2).
+                      h('span', { style: { fontSize: SMALL, fontWeight: m.lead ? 700 : 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, [m.name && m.name !== m.handle ? `${m.name} · @${m.handle}` : `@${m.handle}`, m.lead ? ` ${t('projectMemberLead')}` : ''].join('')),
                     ),
                   ),
                 ),

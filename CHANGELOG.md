@@ -5,6 +5,12 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.21.2 — 2026-12-03
+
+- **Picking members shows each bot's name, not only its `@handle`.** In the new/edit group form a member chip now
+  reads "name @handle" (`产品经理 @product-manager`), and so do the lead list under it and the cast list on the group's
+  page. A bot whose name is its handle shows once, not twice.
+
 ## 0.21.1 — 2026-11-26
 
 - **Memory comes from the bank the group is actually configured with, not from a guessed key.** It used to read
