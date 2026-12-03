@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.21.2';
+    const BOTS_VERSION = '0.22.0';
     /** How close to a new topic Harness closing the panel counts as caused by it (it archived the conversation behind). */
     const ROTATE_WINDOW_MS = 3000;
     const R = '/__dsh_bots/';
@@ -1291,7 +1291,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         h('span', { style: { flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, label),
         badge > 0 ? h(NeedsBadge, { n: badge, label: badgeLabel, attr: badgeAttr }) : count > 0 ? h('span', { 'data-dsh-bots-nav-count': count, style: { flex: 'none', fontSize: TINY, color: C.muted, fontVariantNumeric: 'tabular-nums' } }, count > 99 ? '99+' : String(count)) : null,
       );
-    function Rail({ t, bots, primaryId, selected, onSelect, onNew, onNewTeam, onEditTeam, onTeams, view, onActivity, messageCount, onUsage, onMemory, onSettings, teamNotes, onTasks, attention = 0, openTasks = 0, onNeeds, needCounts = {}, onProjects, projectsCount = 0, onNewGroup, chatId = null, onChat, onEditChat }) {
+    function Rail({ t, bots, primaryId, selected, onSelect, onNew, onNewTeam, onEditTeam, onTeams, view, onActivity, messageCount, onUsage, onMemory, onSettings, teamNotes, onTasks, attention = 0, openTasks = 0, onNeeds, needCounts = {}, onProjects, projectsCount = 0, onNewGroup, chatId = null, onChat, onEditChat, toast = () => {} }) {
       const needsWaiting = Number(needCounts?.waiting) || 0;
       const needsWorking = Number(needCounts?.working) || 0;
       const lang = langOf(t);
@@ -1301,6 +1301,48 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const { data: chatData } = useJson('projects', STATE_POLL_MS * 6);
       const allChats = Array.isArray(chatData?.items) ? chatData.items : [];
       const chats = (q.trim() ? allChats.filter((c) => String(c.name || '').toLowerCase().includes(q.trim().toLowerCase())) : allChats).slice(0, 20);
+      // The update button (Bots 0.22): what the last check said, and whether it is working.
+      const [upd, setUpd] = useState(null);
+      const [updMenu, setUpdMenu] = useState(false);
+      const [updBusy, setUpdBusy] = useState(false);
+      const checkUpdates = () => {
+        setUpdBusy(true);
+        getJson('update/check')
+          .then((r) => {
+            setUpdBusy(false);
+            if (!r || r.ok === false) {
+              toast(t('updateFailed', { reason: r?.reason || '?' }), 'error');
+              return;
+            }
+            setUpd(r);
+            toast(r.behind ? t('updateAvailable', { latest: r.latest, current: r.current }) : t('updateUpToDate', { current: r.current }), r.behind ? 'info' : 'ok');
+          })
+          .catch(() => {
+            setUpdBusy(false);
+            toast(t('updateFailed', { reason: '?' }), 'error');
+          });
+      };
+      const applyUpdate = () => {
+        setUpdBusy(true);
+        postJson('update/apply', {})
+          .then((r) => {
+            setUpdBusy(false);
+            if (r?.ok) {
+              toast(t('updateApplied', { latest: upd?.latest || '' }), 'ok');
+              setUpd({ ...upd, current: upd?.latest || upd?.current, behind: false });
+              return;
+            }
+            if (r?.reason === 'not-git') {
+              toast(t('updateManual', { command: r.command || '' }), 'error');
+              return;
+            }
+            toast(t('updateFailed', { reason: r?.reason || '?' }), 'error');
+          })
+          .catch(() => {
+            setUpdBusy(false);
+            toast(t('updateFailed', { reason: '?' }), 'error');
+          });
+      };
       const needle = q.trim().toLowerCase();
       // A list section's row: a team's, or a group chat's (Bots 0.18.9).
       const headStyle = { display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '8px 10px 3px', fontSize: TINY, fontWeight: 700, color: C.faint, letterSpacing: '.02em', minHeight: 26 };
@@ -1368,6 +1410,18 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             'div',
             { style: { position: 'relative', display: 'flex', alignItems: 'center', gap: 4 } },
             onSettings ? h(Btn, { kind: 'ghost', size: 'sm', icon: Icon.gear(14), title: t('settings'), onClick: onSettings, 'data-dsh-bots-settings': true }) : null,
+            // Check GitHub for a newer Bots, and install it when this copy is a git checkout (0.22).
+            h(Btn, { kind: 'ghost', size: 'sm', icon: Icon.download(14), title: t('updateTitle'), disabled: updBusy, onClick: () => setUpdMenu((v) => !v), 'data-dsh-bots-update': true },
+              upd?.behind ? h('span', { 'data-dsh-bots-update-dot': true, title: t('updateAvailableShort'), style: { width: 6, height: 6, borderRadius: '50%', background: '#f5b301', marginLeft: 3, flex: 'none' } }) : null),
+            updMenu
+              ? h(Menu, {
+                  onClose: () => setUpdMenu(false),
+                  items: [
+                    { id: 'check', label: updBusy ? t('updateChecking') : t('updateCheck'), icon: Icon.refresh(13), run: checkUpdates, attr: 'data-dsh-bots-update-check' },
+                    ...(upd?.behind ? [{ id: 'apply', label: t('updateApply', { latest: upd.latest }), icon: Icon.download(13), run: applyUpdate, attr: 'data-dsh-bots-update-apply' }] : []),
+                  ],
+                })
+              : null,
             h(Btn, { kind: 'primary', size: 'sm', icon: Icon.plus(13), onClick: () => setMenu((v) => !v), 'data-dsh-bots-new': true }, t('newBot'), Icon.chevron(11)),
             menu
               ? h(Menu, {
@@ -9629,6 +9683,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             setNewGroup(true);
           },
           // A group chat listed in the rail opens its page (Bots 0.18.8).
+          // The update button in the header toasts its result (Bots 0.22).
+          toast: showToast,
           chatId: projectId,
           onChat: (id) => {
             setEditGroup(null);
@@ -10949,6 +11005,16 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         setArchiveHint: 'Until then, a new message in its chat thread picks the task up again.',
         // Usage, memory, topics, settings, model sources
         settings: 'Settings',
+        updateTitle: 'Check for a newer Bots',
+        updateCheck: 'Check for updates',
+        updateChecking: 'Checking for updates…',
+        updateApply: 'Update to {latest}',
+        updateAvailableShort: 'A newer Bots is out',
+        updateUpToDate: 'Bots {current} is the latest.',
+        updateAvailable: 'Bots {latest} is out; this one is {current}. Update to get it.',
+        updateApplied: 'Updated to {latest}. Restart Harness to load it.',
+        updateManual: 'This copy is not a git checkout, so it cannot update itself. Run: {command}',
+        updateFailed: 'Could not update: {reason}',
         usage: 'Usage',
         usageHint: '{tokens} tokens today',
         usageSub: 'Tokens and estimated cost of every bot, task and day: conversations, memory work and context compaction.',
@@ -12083,6 +12149,16 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         setArchiveHint: '在此之前，它所在讨论串里的新消息会让这个任务继续。',
         // 用量、记忆、话题、设置、模型来源
         settings: '设置',
+        updateTitle: '检查有没有新版本',
+        updateCheck: '检查更新',
+        updateChecking: '正在检查…',
+        updateApply: '更新到 {latest}',
+        updateAvailableShort: '有新版本',
+        updateUpToDate: '已经是最新的 {current}。',
+        updateAvailable: '有新版本 {latest}（当前 {current}），可以更新。',
+        updateApplied: '已更新到 {latest}，重启 Harness 后生效。',
+        updateManual: '这份是包安装、不是 git 检出，我没法替你更新。请执行：{command}',
+        updateFailed: '更新没成功：{reason}',
         usage: '用量',
         usageHint: '今天 {tokens} tokens',
         usageSub: '每个 Bot、每个任务、每一天的 tokens 和估算费用：对话、记忆整理和上下文压缩都算在内。',

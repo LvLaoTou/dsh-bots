@@ -36,6 +36,7 @@ import { basename, isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
+import { checkUpdate } from './lib/update.mjs';
 import { bankFromConfig, bankOf, memoryBlock, recallMemories, RECALL_TIMEOUT_MS } from './lib/hindsight-recall.mjs';
 import { bareBody, isIdleText, picksFrom, stepOf, MAX_DEPTH } from './lib/group-loop.mjs';
 import { createStore, initialsOf, slugify, SKILL_RE, PALETTE, MAX_SKILLS, MAX_SKILLS_ON } from './lib/store.mjs';
@@ -6916,6 +6917,37 @@ export function apply(ctx, config, deps = {}) {
     usage: { get: (url) => usageReport(url) },
     // The live part of `state`, cheap enough to poll every second or two while bots work.
     activity: { get: () => activityView() },
+    /** Is there a newer Bots on GitHub (Bots 0.22)? The panel's update button asks this. */
+    'update/check': {
+      get: async () => {
+        try {
+          const dir = await gitCheckoutDir();
+          const r = await checkUpdate({ current: VERSION, dir });
+          return { ok: true, current: VERSION, latest: r.latest, behind: r.behind, method: dir ? 'git' : 'manual' };
+        } catch (error) {
+          return { ok: false, reason: error?.message ?? String(error) };
+        }
+      },
+    },
+    /**
+     * Update in place when this install is a git checkout; otherwise say what to run. Never guesses
+     * at another machine's package manager.
+     */
+    'update/apply': {
+      post: async () => {
+        const dir = await gitCheckoutDir();
+        if (!dir) {
+          return {
+            ok: false,
+            reason: 'not-git',
+            command: `pnpm add -w github:LvLaoTou/dsh-bots`,
+          };
+        }
+        const pulled = await gitPull(dir);
+        if (!pulled.ok) return { ok: false, reason: pulled.log || 'git pull failed' };
+        return { ok: true, needsRestart: true, log: pulled.log };
+      },
+    },
     /**
      * What a group chat's members have been doing (Bots 0.19.5): the steps each conversation took —
      * tool calls and answers — so the group can show the work and not only its last line.
@@ -7356,6 +7388,39 @@ const VERSION = (() => {
     return '';
   }
 })();
+
+/** Where this plugin is installed (Bots 0.22): a git checkout can update itself, anything else cannot. */
+const PLUGIN_DIR = (() => {
+  try {
+    return fileURLToPath(new URL('./', import.meta.url));
+  } catch {
+    return '';
+  }
+})();
+
+/** The plugin's own folder when it is a git work tree, else '' — what `update/apply` may pull. */
+async function gitCheckoutDir() {
+  if (!PLUGIN_DIR) return '';
+  try {
+    const { execFile } = await import('node:child_process');
+    const out = await new Promise((resolve, reject) => {
+      execFile('git', ['-C', PLUGIN_DIR, 'rev-parse', '--is-inside-work-tree'], { timeout: 8000, windowsHide: true }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+    });
+    return String(out).trim() === 'true' ? PLUGIN_DIR : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Run `git pull --ff-only` in the plugin's folder: what the update button does when it can. */
+async function gitPull(dir) {
+  const { execFile } = await import('node:child_process');
+  return await new Promise((resolve) => {
+    execFile('git', ['-C', dir, 'pull', '--ff-only'], { timeout: 120_000, windowsHide: true }, (error, stdout, stderr) => {
+      resolve({ ok: !error, log: String(stdout || stderr || error?.message || '').trim() });
+    });
+  });
+}
 
 /** `${R}/logo/<name>.png`: an app logo shipped with the plugin. */
 export function serveLogo(req, res) {

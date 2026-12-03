@@ -2155,6 +2155,23 @@ test('0.19.5: a group chat can show the steps its members took, tool calls and a
   assert.deepEqual((await api.request('GET', `/activity/log?project=${other.id}`)).steps, []);
 });
 
+test('0.22: the panel can ask whether a newer Bots is out, and is told which version this is', async (t) => {
+  const { api, dispose } = boardBoot();
+  t.after(dispose);
+  const inner = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ content: Buffer.from(JSON.stringify({ version: '99.0.0' })).toString('base64') }) });
+  try {
+    const r = await api.request('GET', '/update/check');
+    assert.equal(r.ok, true);
+    assert.equal(r.latest, '99.0.0');
+    assert.equal(r.behind, true);
+    assert.ok(r.current, 'it says which version is running');
+    assert.ok(['git', 'manual'].includes(r.method));
+  } finally {
+    globalThis.fetch = inner;
+  }
+});
+
 test('0.19.1: a reply in a group chat is filed under the group, not in the bot\'s own chat', async (t) => {
   const { api, h, dispose } = boardBoot();
   t.after(dispose);

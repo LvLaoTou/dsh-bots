@@ -5,6 +5,16 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.22.0 — 2026-12-03
+
+- **An update button in the panel.** A download icon in the header, left of Settings: it opens "Check for updates",
+  and when a newer version exists a second item "Update to x.y.z". The check reads the version in `package.json` on
+  GitHub's `main` and compares it with the one running; a newer one puts a small amber dot on the icon.
+- **One-click install only where it is honest.** When the plugin folder is a git checkout the item runs
+  `git pull --ff-only` and says to restart Harness; for a package install it tells you the command and does not touch
+  your profile — guessing another machine's package manager is the fastest way to break someone's setup.
+- An update needs a **Harness restart** (host modules load once at start), which the panel says.
+
 ## 0.21.2 — 2026-12-03
 
 - **Picking members shows each bot's name, not only its `@handle`.** In the new/edit group form a member chip now

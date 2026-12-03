@@ -348,7 +348,8 @@ function mockFetch(posts = []) {
       if (path.endsWith('/skills/import')) return { ok: true, json: async () => ({ ok: true, bot: BOTS[1], added: body.items.map((i) => (i.path ?? i.local).split('/').pop()), updated: [], skipped: [], failed: [] }) };
       if (path.endsWith('/skills/write')) return { ok: true, json: async () => ({ ok: true, sessionId: 'sess-b' }) };
       if (path.endsWith('/apps/import')) return { ok: true, json: async () => ({ ok: true, bot: BOTS[1], added: body.names }) };
-      if (path.endsWith('/projects/save')) return { ok: true, json: async () => ({ ok: true, project: { ...PROJECTS[0], ...body.project, id: body.project.id ?? 'pjnew00001' } }) };
+      if (path.endsWith('/update/apply')) return { ok: true, json: async () => ({ ok: true, needsRestart: true }) };
+    if (path.endsWith('/projects/save')) return { ok: true, json: async () => ({ ok: true, project: { ...PROJECTS[0], ...body.project, id: body.project.id ?? 'pjnew00001' } }) };
       if (path === '/__dsh_bots/save') return { ok: true, json: async () => ({ ok: true, bot: { ...BOTS[0], ...body.bot, id: body.bot.id ?? 'bot-new' } }) };
       if (path.endsWith('/needs/create')) return { ok: true, json: async () => ({ ok: true, ...needView('ntodo0001'), id: 'nnew00001', title: body.title, status: body.start ? 'working' : 'todo' }) };
       if (path.endsWith('/projects/delete')) return { ok: true, json: async () => ({ ok: true, cards: 2 }) };
@@ -371,6 +372,10 @@ function mockFetch(posts = []) {
       return view ? { ok: true, json: async () => view } : { ok: false, status: 404, json: async () => null };
     }
     if (path.startsWith('/__dsh_bots/needs')) return { ok: true, json: async () => ({ items: NEEDS, next_offset: null }) };
+    // The update button asks this (Bots 0.22); applying it posts below.
+    if (path.startsWith('/__dsh_bots/update/check')) {
+      return { ok: true, json: async () => ({ ok: true, current: '0.21.2', latest: '0.22.0', behind: true, method: 'git' }) };
+    }
     // What a group's members did, step by step (Bots 0.19.5).
     if (path.startsWith('/__dsh_bots/activity/log')) {
       return {
@@ -3367,9 +3372,9 @@ test('threads: a Host that runs another Bots than this page says to restart Harn
   const stale = await threadsChat({ state: { botsVersion: '0.9.0' } });
   const [banner] = findAll(stale.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined);
   assert.equal(banner?.props['data-dsh-bots-version-stale'], '0.9.0');
-  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.21\.2\. Quit and reopen Harness/);
+  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.22\.0\. Quit and reopen Harness/);
   stale.hooks.runCleanups();
-  for (const state of [{ botsVersion: '0.21.2' }, { version: 7 }, {}]) {
+  for (const state of [{ botsVersion: '0.22.0' }, { version: 7 }, {}]) {
     const v = await threadsChat({ state });
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined).length, 0, JSON.stringify(state));
     v.hooks.runCleanups();
@@ -3590,6 +3595,25 @@ test('0.19.5: a group chat shows the steps its members took', async () => {
   click(v.tree, 'data-dsh-bots-process-toggle');
   await v.rerender();
   assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-process-step'] !== undefined).length, 1);
+  v.hooks.runCleanups();
+});
+
+test('0.22: the header checks GitHub for a newer Bots and offers the update', async () => {
+  const v = await mountPanel();
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-update-dot']).length, 0, 'nothing marked before a check');
+  click(v.tree, 'data-dsh-bots-update');
+  await v.rerender();
+  click(v.tree, 'data-dsh-bots-update-check');
+  await v.rerender();
+  // A newer version is marked, and the menu now offers to install it.
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-update-dot']).length, 1);
+  click(v.tree, 'data-dsh-bots-update');
+  await v.rerender();
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-update-apply']).length, 1);
+  click(v.tree, 'data-dsh-bots-update-apply');
+  await v.rerender();
+  assert.ok(v.posts.some((p) => String(p.path).endsWith('/update/apply')), 'it asks the host to update');
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-update-dot']).length, 0, 'updated, so nothing is marked');
   v.hooks.runCleanups();
 });
 
