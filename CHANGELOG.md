@@ -5,6 +5,24 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.22.3 — 2026-12-03
+
+- **The work now runs inside the group's message flow**, the way a Feishu group reads: who is calling which tool and
+  who wrote a reply appear in time order in the conversation (with the `@name` on a thin rail), not in the collapsible
+  box above the composer. The box is gone.
+- Each step sits just before the answer it produced, so it reads as "it looked this up, then said that" instead of two
+  places to compare.
+- Only the newest 24 steps show, so a long task does not wash the conversation away.
+
+## 0.22.2 — 2026-12-03
+
+- **A group's "Work" block now includes the work it handed out.** It only counted the group's own conversations, but once
+  a lead delegates, the members work in **their own task sessions** — so the steps happened somewhere the block never
+  looked, and a group looked idle while the lead was busy. The project's task sessions are merged in now, each step
+  saying who did it and for which task.
+- The group's own steps were always fine: a real kick-off request recorded 8 of them (6 delegations, a memory write and
+  "wrote a reply").
+
 ## 0.22.1 — 2026-12-03
 
 - **The update button reads the tag list** instead of the version on `main`. A release is a tag:

@@ -2134,6 +2134,24 @@ test('0.20: a round stops at its reply budget, so two bots cannot talk forever',
   void step;
 });
 
+test('0.22.2: work a group handed to its members shows in the group log too', async (t) => {
+  const { api, h, dispose } = boardBoot();
+  t.after(dispose);
+  const forge = api.store.find('forge');
+  const scout = api.store.find('scout');
+  const { project } = await api.request('POST', '/projects/save', { project: { name: 'Handed work', key: 'HW', members: [forge.id] } });
+  // A task of that project runs in its own Session, not in the group's conversation.
+  const card = await api.request('POST', '/needs/create', { title: 'Do the thing', assignee: '@scout', projectId: project.id });
+  const task = api.tickets.get(card.tickets[0].id);
+  h.tools.set('read', { name: 'read', execute: async () => ({ ok: true }) });
+  await h.step(task.sessionId, { calls: [{ name: 'read', args: { path: 'x.md' } }], answer: 'done' });
+  const log = await api.request('GET', `/activity/log?project=${project.id}`);
+  const fromTask = log.steps.filter((s) => s.ticket === task.id);
+  assert.ok(fromTask.length >= 1, 'the task\'s steps are in the group log');
+  assert.equal(fromTask[0].handle, scout.handle, 'and say who did them');
+  assert.equal(fromTask[0].title, 'Do the thing');
+});
+
 test('0.19.5: a group chat can show the steps its members took, tool calls and answers', async (t) => {
   const { api, h, dispose } = boardBoot();
   t.after(dispose);

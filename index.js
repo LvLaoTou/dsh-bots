@@ -6968,6 +6968,16 @@ export function apply(ctx, config, deps = {}) {
           }
           if (running) steps.push({ at: nowMs(), kind: 'running', bot: bot?.id ?? '', handle: bot?.handle ?? '', name: bot?.name ?? bot?.handle ?? '' });
         }
+        // Work the group handed to its members runs in their task Sessions, not in the group's own
+        // conversations, so those steps belong here too (Bots 0.22.2) — otherwise the person sees a
+        // plan being made and none of the work behind it.
+        for (const t of tickets.list()) {
+          if (t.projectId !== p.id || !t.sessionId) continue;
+          const bot = store.get(t.botId);
+          const who = { bot: bot?.id ?? '', handle: bot?.handle ?? '', name: bot?.name ?? bot?.handle ?? '', ticket: t.id, title: t.title ?? '' };
+          for (const s of activity.history(t.sessionId)) steps.push({ ...s, ...who });
+          if (activity.get(t.sessionId)) steps.push({ at: nowMs(), kind: 'running', ...who });
+        }
         steps.sort((a, b) => a.at - b.at);
         return { ok: true, project: p.key, steps: steps.slice(-60) };
       },

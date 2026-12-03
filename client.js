@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.22.1';
+    const BOTS_VERSION = '0.22.3';
     /** How close to a new topic Harness closing the panel counts as caused by it (it archived the conversation behind). */
     const ROTATE_WINDOW_MS = 3000;
     const R = '/__dsh_bots/';
@@ -1631,15 +1631,41 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
      * (a chat as it was said), a message with a thread gets a link to it under it (`fold`: `{index, onOpen}`).
      * `quoteOf(m, prev)`: the message `m` quotes, shown on top of it (null for none); `onQuote(m)` opens it.
      */
-    function MessageList({ t, items, botId, empty, fold = null, onReply, onRetry, movedIn, quoteOf, onQuote }) {
+    function MessageList({ t, items, botId, empty, fold = null, onReply, onRetry, movedIn, quoteOf, onQuote, steps = null }) {
       const count = items.length;
-      if (count === 0) return empty;
+      if (count === 0 && !(steps && steps.length)) return empty;
       const names = threadNamesOf(items);
       const rows = [];
       let lastDay = '';
       const added = addedToTasks(items);
       const shown = (fold ? fold.index.main : items).filter((m) => !selfTalk(m));
+      // What the members did, in the conversation itself (Bots 0.22.3): each step sits before the answer
+      // it led to, so the group reads like watching them work.
+      const queue = Array.isArray(steps) ? [...steps].filter((s) => Number.isFinite(Number(s && s.at))).sort((a, b) => Number(a.at) - Number(b.at)).slice(-24) : [];
+      let nextStep = 0;
+      const dueSteps = (until) => {
+        const out = [];
+        while (nextStep < queue.length && Number(queue[nextStep].at) <= until) out.push(queue[nextStep++]);
+        return out;
+      };
+      const stepText = (s) => (s.kind === 'tool' ? [s.tool, s.detail].filter(Boolean).join(' · ') : s.kind === 'writing' ? t('processAnswered') : t('processWorking'));
+      const stepBlock = (list, key) =>
+        h(
+          'div',
+          { key: 'st' + key, 'data-dsh-bots-steps': list.length, style: { display: 'flex', flexDirection: 'column', gap: 2, margin: '2px 0 8px 40px', paddingLeft: 10, borderLeft: '2px solid ' + C.border1 } },
+          list.map((s, i) =>
+            h(
+              'div',
+              { key: 'st' + key + '-' + i, 'data-dsh-bots-step': s.kind, style: { fontSize: TINY, color: C.faint, display: 'flex', gap: 6, minWidth: 0 } },
+              s.handle ? h('span', { style: { flex: 'none', fontWeight: 600, color: C.muted } }, '@' + s.handle) : null,
+              h('span', { style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, stepText(s)),
+            ),
+          ),
+        );
       shown.forEach((m, i) => {
+        // The steps taken before this message, then the message.
+        const before = dueSteps(toMs(m.at));
+        if (before.length) rows.push(stepBlock(before, m.id || i));
         const at = toMs(m.at);
         let day = '';
         try {
@@ -1683,6 +1709,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         rows.push(h(MessageRow, { key: m.id ?? i, t, m, botId, grouped, names, onReply, onRetry, moved: movedIn ? movedIn(m) : false, quote, onQuote }));
         if (fold && threadBarShows(fold, m.id)) rows.push(h(ThreadBar, { key: `tb${m.id}`, t, m, fold }));
       });
+      // Steps of a turn still running: they sit at the end, where the answer will appear.
+      const rest = queue.slice(nextStep);
+      if (rest.length) rows.push(stepBlock(rest, 'tail'));
       const level = botMessagesLevel();
       return h(
         'div',
@@ -2970,45 +2999,37 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
      * What a group chat's members are doing, step by step (Bots 0.19.5): the tool calls and the answers
      * written, newest last, so the group shows the work itself and not only its last line.
      */
-    function ProcessLog({ t, project }) {
-      const { data } = useJson(`activity/log?project=${encodeURIComponent(project)}`, 3000);
-      const steps = Array.isArray(data?.steps) ? data.steps : [];
-      const [open, setOpen] = useState(false);
-      if (!steps.length) return null;
-      const shown = open ? steps.slice(-40) : steps.slice(-3);
-      const line = (s) => (s.kind === 'tool' ? [s.tool, s.detail].filter(Boolean).join(' · ') : s.kind === 'writing' ? t('processAnswered') : t('processWorking'));
-      return h(
-        'div',
-        { 'data-dsh-bots-process': steps.length, style: { marginBottom: 8, border: `1px solid ${C.border1}`, borderRadius: 10, padding: '5px 10px 6px' } },
-        h(
-          'button',
-          { type: 'button', className: 'dshb-link', 'data-dsh-bots-process-toggle': steps.length, onClick: () => setOpen((v) => !v), style: { fontSize: TINY, display: 'flex', alignItems: 'center', gap: 6, width: '100%', color: C.muted } },
-          Icon.layers(11),
-          h('span', null, t('processTitle', { n: steps.length })),
-          h('span', { style: { flex: 1 } }),
-          h('span', { style: { color: C.faint } }, open ? t('showLess') : t('showMore')),
-        ),
-        h(
-          'div',
-          { style: { display: 'flex', flexDirection: 'column', gap: 3, marginTop: 4 } },
-          shown.map((s, i) =>
-            h(
-              'div',
-              { key: `${s.at}-${i}`, 'data-dsh-bots-process-step': s.kind, style: { fontSize: TINY, color: C.muted, display: 'flex', gap: 6, minWidth: 0 } },
-              h('span', { style: { flex: 'none', color: C.faint } }, Number.isFinite(Number(s.at)) ? fmtClock(Number(s.at)) : ''),
-              s.handle ? h('span', { style: { flex: 'none', fontWeight: 600, color: C.primary } }, `@${s.handle}`) : null,
-              h('span', { style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, line(s)),
-            ),
-          ),
-        ),
-      );
-    }
-
     function ChatTab({ t, bot, env, toast, project = '', projectKey = '', cast = [], onAddress, shared = false }) {
       // Inside a project group, this chat is that project's conversation with the bot (Bots 0.17.5).
       // `shared` is the group's own timeline (Bots 0.19.4): every member's messages in one list, each
       // with its own sender, which is what a group chat is; `bot` is then who the next message is for.
       const { items: listed, threads, failed, reload } = useMessages(shared ? '' : bot.id, true, '', project);
+      // What the members are doing, for the conversation itself (Bots 0.22.3): in a group only.
+      const [stepData, setStepData] = useState(null);
+      useEffect(() => {
+        if (!shared || !project) return undefined;
+        let alive = true;
+        const load = () =>
+          Promise.resolve()
+            .then(() => getJson('activity/log?project=' + encodeURIComponent(project)))
+            .then((r) => {
+              if (alive && r && Array.isArray(r.steps)) setStepData(r);
+            })
+            .catch(() => {});
+        void load();
+        const id = setInterval(() => {
+          if (visible()) void load();
+        }, 3000);
+        try {
+          id?.unref?.();
+        } catch {
+          // A timer that cannot unref is still a timer.
+        }
+        return () => {
+          alive = false;
+          clearInterval(id);
+        };
+      }, [shared, project]);
       const [text, setText] = useState('');
       // Messages sent from here: shown at once (queued), then the Host's own copy; a failed one stays to be sent again.
       const [local, setLocal] = useState([]);
@@ -3158,6 +3179,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                     onReply: replyTo,
                     onRetry: retry,
                     quoteOf: (m, prev) => chatQuote(m, prev, index),
+            steps: shared ? stepData && Array.isArray(stepData.steps) ? stepData.steps : [] : null,
                     onQuote: (m) => openThread(threadOfMsg(m) || m.id),
                     empty: h(ChatEmpty, { t, bot, onPick: setText }),
                   }),
@@ -3172,8 +3194,6 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               { style: { maxWidth: 880, margin: '0 auto' } },
               // Questions of its own conversation; a task's wait in the task.
               h(AskCards, { t, sessionId: bot.sessionId, env, onAnswered: () => void reload() }),
-              // In a group, the work the members are doing, step by step (Bots 0.19.5).
-              shared ? h(ProcessLog, { t, project }) : null,
               previewUrl ? h('div', { 'data-dsh-bots-composer-preview': previewUrl, style: { marginBottom: 8, maxHeight: 260, overflow: 'auto' } }, h(LinkCard, { t, url: previewUrl })) : null,
               h(
                 'div',
