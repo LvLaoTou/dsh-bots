@@ -3237,7 +3237,9 @@ export function apply(ctx, config, deps = {}) {
       origin,
       threads: thread ? [thread] : [],
       relay,
-      projectId: parent?.projectId || projectId,
+      // Work handed on from a group conversation belongs to that group (Bots 0.22.4): without this a
+      // delegated task carries no project, so the group's log and board never see it.
+      projectId: parent?.projectId || projectId || projectOfSession(senderSessionId)?.id || '',
       images: refs.map((r) => r.attachmentId),
     });
     store.log({ from: sender.id, to: target.id, text: body, kind: 'dm', ticket: t.id, ...topicFieldsOf(t), ...imageIdsOf(refs) });
@@ -5185,7 +5187,10 @@ export function apply(ctx, config, deps = {}) {
         }
 
         // A new ticket: from a task conversation (a sub-task), or from a bot's home when tasks are on.
-        if (sender && sessionId && (mine || isHomeOf(sender, sessionId))) {
+        // A new ticket: from a task conversation (a sub-task), from a bot's home when tasks are on, or
+        // from a group conversation (Bots 0.22.4) — there the group is the work's home, so the task belongs
+        // to it and its steps show in the group instead of disappearing into a private conversation.
+        if (sender && sessionId && (mine || isHomeOf(sender, sessionId) || Boolean(projectOfSession(sessionId)))) {
           const relay = String(args.report_to ?? '').trim().toLowerCase() === 'me';
           if (!mine) checkCardTurn();
           let need;
@@ -5196,7 +5201,7 @@ export function apply(ctx, config, deps = {}) {
             const pid = need?.projectId ?? projectArg?.id;
             if (pid && made.projectId !== pid) tickets.patch(made.id, { projectId: pid });
           };
-          const t = await openTicket(sender, named, args.text, sessionId, { title: args.title, thread: chosen, relay, projectId: projectArg?.id ?? '', onCreate, images: ownImages });
+          const t = await openTicket(sender, named, args.text, sessionId, { title: args.title, thread: chosen, relay, projectId: projectArg?.id ?? projectOfSession(sessionId)?.id ?? '', onCreate, images: ownImages });
           if (need) need = needs.get(need.id) ?? need;
           const stage = stageOf(t);
           const who = named.id === sender.id ? 'yourself' : `@${named.handle}`;

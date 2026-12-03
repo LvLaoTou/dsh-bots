@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.22.3';
+    const BOTS_VERSION = '0.22.4';
     /** How close to a new topic Harness closing the panel counts as caused by it (it archived the conversation behind). */
     const ROTATE_WINDOW_MS = 3000;
     const R = '/__dsh_bots/';
@@ -3230,6 +3230,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 'div',
                 { style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: TINY, color: C.faint, flexWrap: 'wrap' } },
                 h('span', null, t('composerHint')),
+            // Members at work does not close the composer (Bots 0.22.4): say so, since a grey send button
+            // next to a busy group reads as 'not now'.
+            running ? h('span', { 'data-dsh-bots-can-send': true, style: { color: C.muted } }, t('composerCanSendWhileWorking')) : null,
                 // Inside a group, naming someone sends it to that member (Bots 0.19.1).
                 cast.length
                   ? h('span', { 'data-dsh-bots-mention-hint': cast.length, style: { color: C.faint } }, t('mentionHint', { handles: cast.map((m) => `@${m.handle}`).join(' ') }))
@@ -10201,6 +10204,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         act_tool: 'Using {detail}',
         composer: 'Message @{handle}',
         composerHint: 'Enter to send · Shift+Enter for a new line · paste or drop images',
+        composerCanSendWhileWorking: 'Members are still working — you can send anyway; it joins the conversation.',
         processTitle: 'Work · {n} steps',
         processAnswered: 'wrote a reply',
         processWorking: 'working now',
@@ -11356,6 +11360,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         act_tool: '使用 {detail}',
         composer: '给 @{handle} 发消息',
         composerHint: 'Enter 发送 · Shift+Enter 换行 · 可粘贴或拖入图片',
+        composerCanSendWhileWorking: '成员还在执行，你随时可以发消息（会接在对话里）。',
         attachImage: '添加图片（也可以直接粘贴、拖进来）',
         processTitle: '过程 · {n} 步',
         processAnswered: '写了回复',

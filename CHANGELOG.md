@@ -5,6 +5,17 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.22.4 — 2026-12-03
+
+- **Fixed a real one: a lead @-mentioning a member inside a group dumped the work into that member's private
+  conversation.** Opening a task only counted two cases (a sub-task, or a bot's home), so a group conversation fell
+  through to plain delivery — no task, no project, and therefore none of the work visible in the group. A delegation
+  from a group now opens a task **of that group**: the member's steps show in the group and the report comes back there.
+- Also fixed: a task inherits the project of the conversation that opened it (tasks started from a group or a private
+  chat used to have an empty `projectId`).
+- **A grey send button only means the box is empty**, not that the work finished. To stop that being misread, while
+  members are working the line under the composer now says you can still send and it joins the conversation.
+
 ## 0.22.3 — 2026-12-03
 
 - **The work now runs inside the group's message flow**, the way a Feishu group reads: who is calling which tool and

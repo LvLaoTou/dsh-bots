@@ -2134,6 +2134,26 @@ test('0.20: a round stops at its reply budget, so two bots cannot talk forever',
   void step;
 });
 
+test('0.22.4: work a group hands to a member is filed under that group, and its steps reach the group log', async (t) => {
+  const { api, h, dispose } = boardBoot();
+  t.after(dispose);
+  const forge = api.store.find('forge');
+  const scout = api.store.find('scout');
+  const { project } = await api.request('POST', '/projects/save', { project: { name: 'Grouped', key: 'GX', members: [forge.id, scout.id] } });
+  const opened = await api.request('POST', '/projects/session', { id: project.id, bot: forge.id });
+  // The lead delegates from inside the group conversation.
+  const called = await h.step(opened.sessionId, { calls: [{ name: 'bot_send_message', args: { to: '@scout', text: 'Write the plan' } }] });
+  await settle();
+  const handed = api.tickets.list().filter((x) => x.botId === scout.id).at(-1);
+  assert.ok(handed, 'a task was opened for the member: ' + JSON.stringify(api.tickets.list().map((x) => [x.id, x.botId, x.projectId, x.title])));
+  assert.equal(handed.projectId, project.id, 'and it belongs to the group');
+  // So its steps are in the group's log, where the person is looking.
+  h.tools.set('read', { name: 'read', execute: async () => ({ ok: true }) });
+  await h.step(handed.sessionId, { calls: [{ name: 'read', args: { path: 'plan.md' } }], answer: 'done' });
+  const log = await api.request('GET', `/activity/log?project=${project.id}`);
+  assert.ok(log.steps.some((s) => s.ticket === handed.id && s.handle === scout.handle), 'the step shows in the group');
+});
+
 test('0.22.2: work a group handed to its members shows in the group log too', async (t) => {
   const { api, h, dispose } = boardBoot();
   t.after(dispose);
