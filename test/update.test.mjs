@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkUpdate, decodeContents, isNewer, latestVersion, parseVersion } from '../lib/update.mjs';
+import { checkUpdate, decodeContents, isNewer, latestVersion, listVersions, parseVersion } from '../lib/update.mjs';
 
 const b64 = (text) => Buffer.from(text, 'utf8').toString('base64');
 const contents = (pkg) => ({ ok: true, json: async () => ({ content: b64(JSON.stringify(pkg)), encoding: 'base64' }) });
@@ -36,4 +36,22 @@ test('a check says which version is out and whether this install can take it', a
   // GitHub unreachable: no claim either way.
   const offline = await checkUpdate({ current: '0.21.2', dir: 'C:/plugin', fetchImpl: async () => { throw new Error('offline'); } });
   assert.deepEqual([offline.latest, offline.behind], ['', false]);
+});
+
+const tags = (...names) => ({ ok: true, json: async () => names.map((name) => ({ name, commit: { sha: 'x' } })) });
+
+test('the releases come from the tag list, newest first, with only versions in it', async () => {
+  const got = await listVersions({ fetchImpl: async () => tags('v0.9.0', 'v0.22.0', 'v0.21.2', 'nightly', 'v0.22.0') });
+  assert.deepEqual(got, ['0.22.0', '0.21.2', '0.9.0'], 'sorted as numbers, a non-version tag and a repeat dropped');
+  assert.deepEqual(await listVersions({ fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }) }), []);
+  assert.deepEqual(await listVersions({ fetchImpl: async () => { throw new Error('offline'); } }), []);
+  assert.deepEqual(await listVersions({ fetchImpl: async () => ({ ok: true, json: async () => ({ message: 'Not Found' }) }) }), []);
+});
+
+test('a tag list decides the update, and main is only the fallback when there are no tags', async () => {
+  const listed = await checkUpdate({ current: '0.21.2', dir: 'C:/p', fetchImpl: async () => tags('v0.22.0', 'v0.21.2') });
+  assert.deepEqual([listed.latest, listed.behind, listed.versions], ['0.22.0', true, ['0.22.0', '0.21.2']]);
+  // No tags yet: the version in package.json on main answers instead.
+  const fallback = await checkUpdate({ current: '0.21.2', dir: 'C:/p', fetchImpl: async (url) => (String(url).includes('/tags') ? tags() : contents({ version: '0.22.0' })) });
+  assert.deepEqual([fallback.latest, fallback.behind, fallback.versions], ['0.22.0', true, []]);
 });

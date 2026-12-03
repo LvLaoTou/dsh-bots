@@ -374,7 +374,7 @@ function mockFetch(posts = []) {
     if (path.startsWith('/__dsh_bots/needs')) return { ok: true, json: async () => ({ items: NEEDS, next_offset: null }) };
     // The update button asks this (Bots 0.22); applying it posts below.
     if (path.startsWith('/__dsh_bots/update/check')) {
-      return { ok: true, json: async () => ({ ok: true, current: '0.21.2', latest: '0.22.0', behind: true, method: 'git' }) };
+      return { ok: true, json: async () => ({ ok: true, current: '0.21.2', latest: '0.22.0', versions: ['0.22.0', '0.21.2'], behind: true, method: 'git' }) };
     }
     // What a group's members did, step by step (Bots 0.19.5).
     if (path.startsWith('/__dsh_bots/activity/log')) {
@@ -3372,9 +3372,9 @@ test('threads: a Host that runs another Bots than this page says to restart Harn
   const stale = await threadsChat({ state: { botsVersion: '0.9.0' } });
   const [banner] = findAll(stale.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined);
   assert.equal(banner?.props['data-dsh-bots-version-stale'], '0.9.0');
-  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.22\.0\. Quit and reopen Harness/);
+  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.22\.1\. Quit and reopen Harness/);
   stale.hooks.runCleanups();
-  for (const state of [{ botsVersion: '0.22.0' }, { version: 7 }, {}]) {
+  for (const state of [{ botsVersion: '0.22.1' }, { version: 7 }, {}]) {
     const v = await threadsChat({ state });
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined).length, 0, JSON.stringify(state));
     v.hooks.runCleanups();
@@ -3609,7 +3609,9 @@ test('0.22: the header checks GitHub for a newer Bots and offers the update', as
   assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-update-dot']).length, 1);
   click(v.tree, 'data-dsh-bots-update');
   await v.rerender();
-  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-update-apply']).length, 1);
+  const offer = findAll(v.tree, (n) => n.props['data-dsh-bots-update-apply']);
+  assert.equal(offer.length, 1, 'one release is newer than this copy');
+  assert.match(collect(offer[0]).join(' '), /0\.22\.0/, 'and it is named');
   click(v.tree, 'data-dsh-bots-update-apply');
   await v.rerender();
   assert.ok(v.posts.some((p) => String(p.path).endsWith('/update/apply')), 'it asks the host to update');

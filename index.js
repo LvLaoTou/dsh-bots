@@ -6923,7 +6923,7 @@ export function apply(ctx, config, deps = {}) {
         try {
           const dir = await gitCheckoutDir();
           const r = await checkUpdate({ current: VERSION, dir });
-          return { ok: true, current: VERSION, latest: r.latest, behind: r.behind, method: dir ? 'git' : 'manual' };
+          return { ok: true, current: VERSION, latest: r.latest, versions: r.versions ?? [], behind: r.behind, method: dir ? 'git' : 'manual' };
         } catch (error) {
           return { ok: false, reason: error?.message ?? String(error) };
         }
@@ -6934,7 +6934,7 @@ export function apply(ctx, config, deps = {}) {
      * at another machine's package manager.
      */
     'update/apply': {
-      post: async () => {
+      post: async (body) => {
         const dir = await gitCheckoutDir();
         if (!dir) {
           return {
@@ -6943,9 +6943,12 @@ export function apply(ctx, config, deps = {}) {
             command: `pnpm add -w github:LvLaoTou/dsh-bots`,
           };
         }
-        const pulled = await gitPull(dir);
-        if (!pulled.ok) return { ok: false, reason: pulled.log || 'git pull failed' };
-        return { ok: true, needsRestart: true, log: pulled.log };
+        // A tag when the panel named one (a release from the list), else the tip of main.
+        const tag = String(body?.tag ?? '').trim();
+        if (tag && !UPDATE_TAG_RE.test(tag)) return { ok: false, reason: `not a release tag: ${tag}` };
+        const pulled = tag ? await gitCheckoutTag(dir, tag) : await gitPull(dir);
+        if (!pulled.ok) return { ok: false, reason: pulled.log || (tag ? `git checkout ${tag} failed` : 'git pull failed') };
+        return { ok: true, needsRestart: true, ...(tag ? { tag } : {}), log: pulled.log };
       },
     },
     /**
@@ -7420,6 +7423,27 @@ async function gitPull(dir) {
       resolve({ ok: !error, log: String(stdout || stderr || error?.message || '').trim() });
     });
   });
+}
+
+/** A tag as this plugin accepts it: `v1.2.3` or `1.2.3`, nothing else reaches git. */
+const UPDATE_TAG_RE = /^v?\d+\.\d+\.\d+$/;
+
+/**
+ * Check out a released tag (Bots 0.22.1): fetch the tags, then move the checkout onto that one.
+ * A tag is the release the person picked, so this is deterministic — not "whatever main is now".
+ */
+async function gitCheckoutTag(dir, tag) {
+  const { execFile } = await import('node:child_process');
+  const run = (args) =>
+    new Promise((resolve) => {
+      execFile('git', ['-C', dir, ...args], { timeout: 120_000, windowsHide: true }, (error, stdout, stderr) => {
+        resolve({ ok: !error, log: String(stdout || stderr || error?.message || '').trim() });
+      });
+    });
+  const fetched = await run(['fetch', '--tags', '--force']);
+  if (!fetched.ok) return fetched;
+  const checked = await run(['checkout', tag]);
+  return checked.ok ? { ok: true, log: [fetched.log, checked.log].filter(Boolean).join('\n') } : checked;
 }
 
 /** `${R}/logo/<name>.png`: an app logo shipped with the plugin. */

@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.22.0';
+    const BOTS_VERSION = '0.22.1';
     /** How close to a new topic Harness closing the panel counts as caused by it (it archived the conversation behind). */
     const ROTATE_WINDOW_MS = 3000;
     const R = '/__dsh_bots/';
@@ -1322,13 +1322,24 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             toast(t('updateFailed', { reason: '?' }), 'error');
           });
       };
-      const applyUpdate = () => {
+      // A version as the tag list gives it, compared as numbers (Bots 0.22.1).
+      const newerVersion = (a, b) => {
+        const x = String(a ?? '').split('.').map((n) => Number(n));
+        const y = String(b ?? '').split('.').map((n) => Number(n));
+        for (let k = 0; k < 3; k += 1) {
+          const p = Number.isFinite(x[k]) ? x[k] : 0;
+          const q = Number.isFinite(y[k]) ? y[k] : 0;
+          if (p !== q) return p > q;
+        }
+        return false;
+      };
+      const applyUpdate = (tag) => {
         setUpdBusy(true);
-        postJson('update/apply', {})
+        postJson('update/apply', tag ? { tag } : {})
           .then((r) => {
             setUpdBusy(false);
             if (r?.ok) {
-              toast(t('updateApplied', { latest: upd?.latest || '' }), 'ok');
+              toast(t('updateApplied', { latest: r.tag || upd?.latest || '' }), 'ok');
               setUpd({ ...upd, current: upd?.latest || upd?.current, behind: false });
               return;
             }
@@ -1418,7 +1429,12 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                   onClose: () => setUpdMenu(false),
                   items: [
                     { id: 'check', label: updBusy ? t('updateChecking') : t('updateCheck'), icon: Icon.refresh(13), run: checkUpdates, attr: 'data-dsh-bots-update-check' },
-                    ...(upd?.behind ? [{ id: 'apply', label: t('updateApply', { latest: upd.latest }), icon: Icon.download(13), run: applyUpdate, attr: 'data-dsh-bots-update-apply' }] : []),
+                    // The releases to pick from: tags newer than this copy, newest first (Bots 0.22.1).
+                    ...(upd?.versions?.length
+                      ? upd.versions.filter((v) => newerVersion(v, upd.current)).slice(0, 5).map((v) => ({ id: 'tag-' + v, label: t('updateApply', { latest: v }), icon: Icon.download(13), run: () => applyUpdate(v), attr: 'data-dsh-bots-update-apply' }))
+                      : upd?.behind
+                        ? [{ id: 'apply', label: t('updateApply', { latest: upd.latest }), icon: Icon.download(13), run: () => applyUpdate(upd.latest), attr: 'data-dsh-bots-update-apply' }]
+                        : []),
                   ],
                 })
               : null,

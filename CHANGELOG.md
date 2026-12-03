@@ -5,6 +5,15 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.22.1 — 2026-12-03
+
+- **The update button reads the tag list** instead of the version on `main`. A release is a tag:
+  `git tag -a v0.22.1 -m "Bots 0.22.1"` then `git push origin v0.22.1` (publishing a GitHub Release makes one too).
+- The menu lists the tags **newer than the running copy** (up to five); picking one does `git fetch --tags --force`
+  and `git checkout <tag>`, so what gets installed is that release, not "whatever main is now".
+- Only a repository with no tags at all falls back to reading `package.json` on `main`.
+- Tags that are not versions (`nightly` and the like) are ignored, and two tags of one version count once.
+
 ## 0.22.0 — 2026-12-03
 
 - **An update button in the panel.** A download icon in the header, left of Settings: it opens "Check for updates",
