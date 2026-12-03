@@ -5,6 +5,14 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.22.5 — 2026-12-03
+
+- **The work now sits right above the composer.** The inline rows added last release land at the **end** of the
+  conversation — and with a several-thousand-character reply above them, nobody sees them without scrolling. A fixed
+  "Work · N steps" strip above the input shows the newest two steps (who, which tool, what detail), and the full rows
+  stay in the message flow.
+- The step poll no longer waits for the page to be "visible", so a panel in a background tab still refreshes.
+
 ## 0.22.4 — 2026-12-03
 
 - **Fixed a real one: a lead @-mentioning a member inside a group dumped the work into that member's private

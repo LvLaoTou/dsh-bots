@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.22.4';
+    const BOTS_VERSION = '0.22.5';
     /** How close to a new topic Harness closing the panel counts as caused by it (it archived the conversation behind). */
     const ROTATE_WINDOW_MS = 3000;
     const R = '/__dsh_bots/';
@@ -3018,7 +3018,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             .catch(() => {});
         void load();
         const id = setInterval(() => {
-          if (visible()) void load();
+          void load();
         }, 3000);
         try {
           id?.unref?.();
@@ -3194,6 +3194,23 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               { style: { maxWidth: 880, margin: '0 auto' } },
               // Questions of its own conversation; a task's wait in the task.
               h(AskCards, { t, sessionId: bot.sessionId, env, onAnswered: () => void reload() }),
+              // The newest steps, right above the composer (Bots 0.22.5): the inline rows sit at the end of
+              // a long conversation, which is exactly where nobody is looking while a bot works.
+              shared && stepData && Array.isArray(stepData.steps) && stepData.steps.length
+                ? h(
+                    'div',
+                    { 'data-dsh-bots-live-steps': stepData.steps.length, style: { display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 8, padding: '6px 10px', border: '1px solid ' + C.border1, borderRadius: 10 } },
+                    h('div', { style: { fontSize: TINY, color: C.faint, display: 'flex', alignItems: 'center', gap: 6 } }, Icon.tasks(11), t('processTitle', { n: stepData.steps.length })),
+                    stepData.steps.slice(-2).map((s, i) =>
+                      h(
+                        'div',
+                        { key: 'live' + i, style: { fontSize: TINY, color: C.muted, display: 'flex', gap: 6, minWidth: 0 } },
+                        s.handle ? h('span', { style: { flex: 'none', fontWeight: 600 } }, '@' + s.handle) : null,
+                        h('span', { style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, s.kind === 'tool' ? [s.tool, s.detail].filter(Boolean).join(' · ') : s.kind === 'writing' ? t('processAnswered') : t('processWorking')),
+                      ),
+                    ),
+                  )
+                : null,
               previewUrl ? h('div', { 'data-dsh-bots-composer-preview': previewUrl, style: { marginBottom: 8, maxHeight: 260, overflow: 'auto' } }, h(LinkCard, { t, url: previewUrl })) : null,
               h(
                 'div',
