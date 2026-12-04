@@ -5,6 +5,14 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.22.6 — 2026-12-04
+
+- **A bot's own model is actually used now.** The choice existed on the bot's Profile, but it only reached a newly
+  created home session and its tasks — **group conversations never applied it**, so every group ran on the default
+  and the setting looked dead. Now a group session is created on the bot's model, and saving a change switches its
+  home, discussions, tasks **and every group conversation** it has.
+- The picker (with reasoning effort) lives on the bot's Profile tab.
+
 ## 0.22.5 — 2026-12-03
 
 - **The work now sits right above the composer.** The inline rows added last release land at the **end** of the

@@ -848,6 +848,15 @@ export function apply(ctx, config, deps = {}) {
       const agent = agents()?.get?.(id);
       if (agent) {
         reconcile(agent);
+        // A group conversation runs on the bot's own model, as its other conversations do (Bots 0.22.6).
+        const fresh = store.get(bot.id) ?? bot;
+        if (fresh.model) {
+          try {
+            agent.model?.select?.(selectionOf(fresh.model));
+          } catch {
+            // The default model stays.
+          }
+        }
         try {
           service(ctx, 'sessionTitle')?.rename?.(agent.session, `${bot.name} · ${added.key}`);
         } catch {
@@ -4521,7 +4530,9 @@ export function apply(ctx, config, deps = {}) {
   function applyModel(bot) {
     if (!bot.model) return;
     const live = agents();
-    const ids = [bot.sessionId, ...discussions.list({ botId: bot.id, archived: false }).map((d) => d.sessionId), ...tickets.list({ botId: bot.id, open: true }).map((t) => t.sessionId)].filter(Boolean);
+    // Its own conversations, its discussions, its tasks and its group chats (Bots 0.22.6): changing the model
+    // must reach the conversations it already has, not only the next one it creates.
+    const ids = [bot.sessionId, ...projectSessions.ofBot(bot.id).map((pair) => pair.sessionId), ...discussions.list({ botId: bot.id, archived: false }).map((d) => d.sessionId), ...tickets.list({ botId: bot.id, archived: false }).map((t) => t.sessionId)];
     for (const id of ids) {
       try {
         live?.get?.(id)?.model?.select?.(selectionOf(bot.model));

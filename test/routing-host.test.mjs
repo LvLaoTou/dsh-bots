@@ -2134,6 +2134,21 @@ test('0.20: a round stops at its reply budget, so two bots cannot talk forever',
   void step;
 });
 
+test('0.22.6: a group conversation follows the bot\'s own model', async (t) => {
+  const { api, h, dispose } = boardBoot();
+  t.after(dispose);
+  const forge = api.store.find('forge');
+  const { project } = await api.request('POST', '/projects/save', { project: { name: 'Modelled', key: 'MD', members: [forge.id] } });
+  const opened = await api.request('POST', '/projects/session', { id: project.id, bot: forge.id });
+  const agent = h.agentsById.get(opened.sessionId);
+  assert.ok(agent, 'the group conversation exists');
+  // Changing the bot's model must reach the conversation it already has, not only the next one.
+  const picked = [];
+  agent.model.select = (sel) => picked.push(sel);
+  await api.request('POST', '/save', { bot: { id: forge.id, name: forge.name, handle: forge.handle, model: { provider: 'magpie', model: 'gpt-test' } } });
+  assert.deepEqual(picked, [{ provider: 'magpie', model: 'gpt-test' }]);
+});
+
 test('0.22.4: work a group hands to a member is filed under that group, and its steps reach the group log', async (t) => {
   const { api, h, dispose } = boardBoot();
   t.after(dispose);
