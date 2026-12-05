@@ -421,6 +421,11 @@ function mockFetch(posts = []) {
     if (path.startsWith('/__dsh_bots/models/sources')) return { ok: true, json: async () => SOURCES };
     if (path.startsWith('/__dsh_bots/settings')) return { ok: true, json: async () => ({ settings: SETTINGS }) };
     if (path.startsWith('/__dsh_bots/prices')) return { ok: true, json: async () => PRICES };
+    // The memory plugin's bridge, as a host with that plugin answers it.
+    if (path.startsWith('/hindsight-manager/api')) {
+      const method = new URL(path, 'http://x').searchParams.get('method');
+      return { ok: true, json: async () => (method === 'banks' ? { ok: true, items: [{ bankId: 'workspace::default', factCount: 3 }] } : { ok: true, items: [] }) };
+    }
     return { ok: false, status: 404, json: async () => null };
   };
   return posts;
@@ -3372,9 +3377,9 @@ test('threads: a Host that runs another Bots than this page says to restart Harn
   const stale = await threadsChat({ state: { botsVersion: '0.9.0' } });
   const [banner] = findAll(stale.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined);
   assert.equal(banner?.props['data-dsh-bots-version-stale'], '0.9.0');
-  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.22\.6\. Quit and reopen Harness/);
+  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.23\.0\. Quit and reopen Harness/);
   stale.hooks.runCleanups();
-  for (const state of [{ botsVersion: '0.22.6' }, { version: 7 }, {}]) {
+  for (const state of [{ botsVersion: '0.23.0' }, { version: 7 }, {}]) {
     const v = await threadsChat({ state });
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined).length, 0, JSON.stringify(state));
     v.hooks.runCleanups();
@@ -3871,4 +3876,20 @@ test('channels: GitHub Issues pairs nobody: it shows the repositories it watches
     assert.equal(findAll(panel, (n) => n.props['data-dsh-bots-github-repo'] === 'acme/site')[0].props.href, 'https://github.com/acme/site/issues?q=is%3Aissue+is%3Aopen+label%3Abots');
     v.hooks.runCleanups();
   });
+});
+
+test('0.23: a bot binds a Hindsight bank of its own on its Profile', async () => {
+  const v = await openTab('profile');
+  const [pick] = findAll(v.tree, (n) => n.props['data-dsh-bots-bot-bank'] !== undefined);
+  assert.ok(pick, 'the bank picker is on the profile');
+  const options = findAll(pick, (n) => n.type === 'option').map((o) => o.props.value);
+  assert.ok(options.includes('workspace::default'), 'the banks it could use are listed');
+  assert.ok(options.includes('__new__'), 'and one it can create for itself');
+  // Choosing one and saving sends it with the bot.
+  pick.props.onChange({ target: { value: 'workspace::default' } });
+  await v.rerender();
+  findAll(v.tree, (n) => n.props['data-dsh-bots-save'])[0].props.onClick();
+  await flush();
+  const saved = v.posts.filter((p) => p.path === '/__dsh_bots/save').at(-1);
+  assert.equal(saved.body.bot.hindsight, 'workspace::default');
 });

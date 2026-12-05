@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.22.6';
+    const BOTS_VERSION = '0.23.0';
     /** How close to a new topic Harness closing the panel counts as caused by it (it archived the conversation behind). */
     const ROTATE_WINDOW_MS = 3000;
     const R = '/__dsh_bots/';
@@ -5562,6 +5562,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       routerAllow: Array.isArray(bot.tools?.routerAllow) ? bot.tools.routerAllow.map(String).sort() : [],
       team: str(bot.team),
       lead: Boolean(bot.lead),
+      // The Hindsight bank this bot is bound to (Bots 0.23), '' for none.
+      hindsight: str(bot.hindsight),
     });
     /** A clean avatar value: an image keeps its url, anything else is initials (emoji rows from v0.1 too). */
     function avatarOf(a) {
@@ -5635,6 +5637,22 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [busy, setBusy] = useState(false);
       const [toolQ, setToolQ] = useState('');
       const base = useRef(JSON.stringify(profileOf(bot)));
+  // The Hindsight bank this bot is bound to, and the banks it could be (Bots 0.23).
+  const [banks, setBanks] = useState(null);
+  const [banksGone, setBanksGone] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    hsGet('banks')
+      .then((r) => {
+        if (!alive) return;
+        if (r && Array.isArray(r.items)) setBanks(r.items);
+        else setBanksGone(true);
+      })
+      .catch(() => alive && setBanksGone(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
       // A fresh bot, or a save elsewhere while clean, resets the form.
       const incoming = JSON.stringify(profileOf(bot));
       const dirty = JSON.stringify(draft) !== base.current;
@@ -5650,7 +5668,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const save = () => {
         if (!valid || busy) return;
         setBusy(true);
-        const payload = { id: bot.id, name: draft.name.trim(), handle: draft.handle, bio: draft.bio.trim(), persona: draft.persona, model: draft.model, tools: { deny: draft.deny, routerAllow: draft.routerAllow }, ...(bot.role !== 'primary' && draft.team !== str(bot.team) ? { team: draft.team } : {}), ...(draft.team && bot.role !== 'primary' ? { lead: draft.lead } : {}) };
+        const payload = { id: bot.id, name: draft.name.trim(), handle: draft.handle, bio: draft.bio.trim(), persona: draft.persona, hindsight: draft.hindsight || '', model: draft.model, tools: { deny: draft.deny, routerAllow: draft.routerAllow }, ...(bot.role !== 'primary' && draft.team !== str(bot.team) ? { team: draft.team } : {}), ...(draft.team && bot.role !== 'primary' ? { lead: draft.lead } : {}) };
         if (draft.avatar) payload.avatar = avatarOf(draft.avatar);
         postJson('save', { bot: payload })
           .then((r) => {
@@ -5818,6 +5836,35 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               chosen ? h('div', { 'data-dsh-bots-model-info': true, style: { fontSize: TINY, color: C.faint } }, [chosen.group || chosen.provider, chosen.source ? t(`msrc_${chosen.source}`) : '', chosen.context ? t('modelContext', { k: fmtNum(chosen.context) }) : ''].filter(Boolean).join(' · ')) : null,
               routing ? h('div', { 'data-dsh-bots-router-model-hint': true, style: { display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: TINY, color: C.muted, lineHeight: 1.5 } }, h('span', { style: { color: C.label, display: 'inline-flex', paddingTop: 1 } }, Icon.sparkle(12)), t('routerModelHint')) : null,
             ),
+    // Its own Hindsight bank (Bots 0.23): what this bot remembers across all its conversations, on
+    // top of whatever group it works in. Hidden when the memory plugin is not installed.
+    banksGone || banks === null
+      ? null
+      : h(
+          Section,
+          { title: t('botMemory'), hint: t('botMemoryHint') },
+          h(
+            'select',
+            {
+              className: 'dshb-input',
+              'data-dsh-bots-bot-bank': true,
+              value: draft.hindsight || '',
+              style: { maxWidth: 420 },
+              onChange: (e) => {
+                const v = e.target.value;
+                if (v === NEW_BANK) {
+                  set({ hindsight: `bots::bot::${String(draft.handle || '').trim().toLowerCase()}` });
+                  return;
+                }
+                set({ hindsight: v });
+              },
+            },
+            h('option', { value: '' }, t('hindsightNone')),
+            h('option', { value: NEW_BANK }, t('botMemoryNew', { bank: `bots::bot::${String(draft.handle || '').trim().toLowerCase() || '…'}` })),
+            (banks ?? []).map((b) => h('option', { key: b.bankId, value: b.bankId }, `${b.bankId}${b.factCount ? ` · ${b.factCount}` : ''}`)),
+          ),
+          h('div', { 'data-dsh-bots-bot-bank-state': true, style: { fontSize: TINY, color: C.faint } }, draft.hindsight ? t('botMemoryBound', { bank: draft.hindsight }) : t('botMemoryUnbound')),
+        ),
             h(
               Section,
               { title: t('abilities'), hint: routing ? t('abilitiesRouterHint', { name: botLabel }) : t('abilitiesHint', { name: botLabel }) },
@@ -10294,6 +10341,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         personaPlaceholder: 'You are …',
         model: 'Model',
         modelHint: 'The model this bot’s conversation uses.',
+        botMemory: 'Memory',
+        botMemoryHint: 'A Hindsight bank for this bot alone: what it learns is read back in every conversation it has, on top of the group it works in.',
+        botMemoryNew: 'Create a bank for this bot ({bank})',
+        botMemoryBound: 'Bound to {bank}: every conversation of this bot reads it.',
+        botMemoryUnbound: 'Not bound: this bot keeps no Hindsight memory of its own.',
         modelDefault: 'Default (DSH setting)',
         toolAccess: 'Tool access',
         toolAccessHint: '{allowed} of {total} DSH tools allowed. Unchecked tools are hidden from this bot.',
@@ -11449,6 +11501,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         personaPlaceholder: '你是……',
         model: '模型',
         modelHint: '这个 Bot 的会话使用的模型。',
+        botMemory: '记忆',
+        botMemoryHint: '这个 bot 自己的 Hindsight bank：它学到的东西，在它的每个会话里都会读回来，群聊的记忆另外算。',
+        botMemoryNew: '为这个 bot 新建 bank（{bank}）',
+        botMemoryBound: '已绑定 {bank}：这个 bot 的每个会话都会读它。',
+        botMemoryUnbound: '未绑定：这个 bot 没有自己的 Hindsight 记忆。',
         modelDefault: '默认（DSH 设置）',
         toolAccess: '工具权限',
         toolAccessHint: '允许 {total} 个 DSH 工具中的 {allowed} 个。未勾选的工具对这个 Bot 不可见。',

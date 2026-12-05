@@ -5,6 +5,18 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.23.0 — 2026-12-05
+
+- **One bot can be bound to a Hindsight bank of its own.** Its Profile has a new Memory section:
+  - not bound (the default; nothing changes),
+  - create a bank for this bot — `bots::bot::<handle>`,
+  - or pick one that already exists.
+- Once bound, every message to that bot is used as a query against its bank first, and what comes back rides in its
+  prompt — **in every conversation it has** (home, discussions, tasks, groups), alongside a group's shared memory
+  rather than replacing it.
+- One known ordering: the lookup is **not awaited** (four seconds at most, never holding a message up), so the very
+  first message after binding may go without it and the next one is steady.
+
 ## 0.22.6 — 2026-12-04
 
 - **A bot's own model is actually used now.** The choice existed on the bot's Profile, but it only reached a newly

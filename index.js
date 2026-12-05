@@ -550,7 +550,10 @@ export function apply(ctx, config, deps = {}) {
                 ? personaText(now, roster, { skillsInline, skillNames, apps: appNames, channels: channelNames(roster), dispatcher: routerActive() ? 'router' : 'hands-on', tickets: true, teamNames: teamNamesForPrompt(), ...projectsForPersona(ticket), ...(ticket ? { ticket } : {}), ...(group ? { projectGroup: group } : {}) })
                 : '';
               // Inside a group, its shared memory rides along (Bots 0.21): the same block for every member.
-              const memo = group ? rememberedBy(group.id) : '';
+              // A bot bound to a bank of its own carries that too (Bots 0.23), in every conversation.
+              const groupBlock = group ? rememberedBy(group.id) : '';
+              const ownBlock = rememberedByBot(now?.id ?? bot.id);
+              const memo = [groupBlock, ownBlock].filter(Boolean).join('\n');
               return memo ? `${base}\n${memo}` : base;
             },
           }),
@@ -977,6 +980,25 @@ export function apply(ctx, config, deps = {}) {
   // --- the group's memory, from Hindsight (Bots 0.21) ------------------------------------------
   // Every member of a group reads the same bank, so one block, refreshed when the group is spoken
   // to, is what all of them see. Read-only: writing stays with the members and their memory tools.
+
+  /** Bot id → the block that bot's own prompts carry, read from the bank it is bound to (Bots 0.23). */
+  const botMemory = new Map();
+  /** Read the bot's bank for `query` and keep the block its conversations will show. */
+  async function refreshBotMemory(bot, query) {
+    const bank = String(bot?.hindsight ?? '').trim();
+    const ask = String(query ?? '').trim();
+    if (!bank || !ask) return;
+    const { apiUrl } = hindsightSettings();
+    if (!apiUrl) return;
+    const memories = await recallMemories({ apiUrl, bankId: bank, query: ask, timeoutMs: RECALL_TIMEOUT_MS });
+    if (!memories.length) {
+      botMemory.delete(bot.id);
+      return;
+    }
+    botMemory.set(bot.id, { text: memoryBlock(memories, { key: bot.handle ?? bot.id }), at: nowMs() });
+  }
+  /** What this bot remembers, for its own prompt; '' when it is bound to nothing or nothing matched. */
+  const rememberedByBot = (botId) => botMemory.get(botId)?.text ?? '';
 
   /** Project id → the block its members' prompts carry, and when it was read. */
   const groupMemory = new Map();
@@ -2242,6 +2264,9 @@ export function apply(ctx, config, deps = {}) {
       if (!body && !refs.length) return { sessionId };
     } else await autoTopic(store.get(target.id) ?? target, 'user', project);
     const bot = store.get(target.id) ?? target;
+    // Its own memory, read for what is being said (Bots 0.23): never awaited, a slow Hindsight must not
+    // hold the message up.
+    void refreshBotMemory(bot, body).catch(() => {});
     // Inside a project group, the bot answers in its conversation for that project (Bots 0.17.5).
     const agent = project ? await projectAgentOf(bot, project) : await agentOf(bot);
     const sid = agent.session.id;

@@ -2134,6 +2134,24 @@ test('0.20: a round stops at its reply budget, so two bots cannot talk forever',
   void step;
 });
 
+test('0.23: a bot keeps the Hindsight bank it is bound to', async (t) => {
+  const { api, h, dispose } = boardBoot();
+  t.after(dispose);
+  const forge = api.store.find('forge');
+  // Saved with a bank of its own.
+  const saved = await api.request('POST', '/save', { bot: { id: forge.id, name: forge.name, handle: forge.handle, hindsight: 'bots::bot::forge' } });
+  assert.equal(api.store.get(forge.id).hindsight, 'bots::bot::forge');
+  assert.equal(saved.bot.hindsight, 'bots::bot::forge');
+  // The panel reads it back, and so does the store after a reload.
+  const state = await api.request('GET', '/state');
+  assert.equal(state.bots.find((b) => b.id === forge.id).hindsight, 'bots::bot::forge');
+  // Nothing sensible: cleared, not guessed.
+  await api.request('POST', '/save', { bot: { id: forge.id, name: forge.name, handle: forge.handle, hindsight: 'not a bank id!' } });
+  assert.equal(api.store.get(forge.id).hindsight, undefined);
+  await api.request('POST', '/save', { bot: { id: forge.id, name: forge.name, handle: forge.handle, hindsight: '' } });
+  assert.equal(api.store.get(forge.id).hindsight, undefined);
+});
+
 test('0.22.6: a group conversation follows the bot\'s own model', async (t) => {
   const { api, h, dispose } = boardBoot();
   t.after(dispose);
