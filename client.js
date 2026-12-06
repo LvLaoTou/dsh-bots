@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.23.1';
+    const BOTS_VERSION = '0.24.0';
     /** How close to a new topic Harness closing the panel counts as caused by it (it archived the conversation behind). */
     const ROTATE_WINDOW_MS = 3000;
     const R = '/__dsh_bots/';
@@ -5637,22 +5637,6 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [busy, setBusy] = useState(false);
       const [toolQ, setToolQ] = useState('');
       const base = useRef(JSON.stringify(profileOf(bot)));
-  // The Hindsight bank this bot is bound to, and the banks it could be (Bots 0.23).
-  const [banks, setBanks] = useState(null);
-  const [banksGone, setBanksGone] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    hsGet('banks')
-      .then((r) => {
-        if (!alive) return;
-        if (r && Array.isArray(r.items)) setBanks(r.items);
-        else setBanksGone(true);
-      })
-      .catch(() => alive && setBanksGone(true));
-    return () => {
-      alive = false;
-    };
-  }, []);
       // A fresh bot, or a save elsewhere while clean, resets the form.
       const incoming = JSON.stringify(profileOf(bot));
       const dirty = JSON.stringify(draft) !== base.current;
@@ -5836,45 +5820,6 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               chosen ? h('div', { 'data-dsh-bots-model-info': true, style: { fontSize: TINY, color: C.faint } }, [chosen.group || chosen.provider, chosen.source ? t(`msrc_${chosen.source}`) : '', chosen.context ? t('modelContext', { k: fmtNum(chosen.context) }) : ''].filter(Boolean).join(' · ')) : null,
               routing ? h('div', { 'data-dsh-bots-router-model-hint': true, style: { display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: TINY, color: C.muted, lineHeight: 1.5 } }, h('span', { style: { color: C.label, display: 'inline-flex', paddingTop: 1 } }, Icon.sparkle(12)), t('routerModelHint')) : null,
             ),
-    // Its own Hindsight bank (Bots 0.23.1): what this bot remembers across all its conversations, on
-    // top of whatever group it works in. Always shown: when the memory plugin is unreachable a bank id
-    // can still be typed, so the setting never hides itself.
-    h(
-      Section,
-      { title: t('botMemory'), hint: t('botMemoryHint') },
-      banks === null && !banksGone
-        ? h('div', { style: { fontSize: TINY, color: C.faint } }, t('loading'))
-        : banksGone
-          ? h('input', {
-              className: 'dshb-input',
-              'data-dsh-bots-bot-bank-text': true,
-              value: draft.hindsight || '',
-              placeholder: 'bots::bot::' + String(draft.handle || '').trim().toLowerCase(),
-              style: { maxWidth: 420 },
-              onChange: (e) => set({ hindsight: e.target.value.trim() }),
-            })
-          : h(
-              'select',
-              {
-                className: 'dshb-input',
-                'data-dsh-bots-bot-bank': true,
-                value: draft.hindsight || '',
-                style: { maxWidth: 420 },
-                onChange: (e) => {
-                  const v = e.target.value;
-                  if (v === NEW_BANK) {
-                    set({ hindsight: 'bots::bot::' + String(draft.handle || '').trim().toLowerCase() });
-                    return;
-                  }
-                  set({ hindsight: v });
-                },
-              },
-              h('option', { value: '' }, t('hindsightNone')),
-              h('option', { value: NEW_BANK }, t('botMemoryNew', { bank: 'bots::bot::' + (String(draft.handle || '').trim().toLowerCase() || '...') })),
-              (banks ?? []).map((b) => h('option', { key: b.bankId, value: b.bankId }, b.bankId + (b.factCount ? ' · ' + b.factCount : ''))),
-            ),
-      h('div', { 'data-dsh-bots-bot-bank-state': true, style: { fontSize: TINY, color: C.faint } }, draft.hindsight ? t('botMemoryBound', { bank: draft.hindsight }) : t('botMemoryUnbound')),
-    ),
             h(
               Section,
               { title: t('abilities'), hint: routing ? t('abilitiesRouterHint', { name: botLabel }) : t('abilitiesHint', { name: botLabel }) },
@@ -6668,6 +6613,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     // --- schedules tab ---------------------------------------------------------------
 
     const MODES = ['at', 'every', 'daily', 'weekly', 'cron'];
+
+/** Bot id -> how many scheduled tasks it has, so the tab can say it before opening (Bots 0.24). */
+const scheduleCounts = new Map();
     function SchedulesTab({ t, bot, toast, catalog }) {
       const [items, setItems] = useState(null);
       const [failed, setFailed] = useState(false);
@@ -6691,6 +6639,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             if (r && Array.isArray(r.items)) {
               setItems(r.items);
               setFailed(false);
+          scheduleCounts.set(bot.id, r.items.length);
             } else setFailed(true);
           })
           .catch(() => alive.current && setFailed(true));
@@ -7669,7 +7618,27 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             void refreshState();
           } else toast(r?.reason || t('actionFailed'), 'error');
         });
-      const counts = { tasks: openTaskCount(bot), skills: (bot.skills ?? []).length, apps: (bot.apps ?? []).length, memory: Number(bot.memoryNotes) || 0 };
+      // How many scheduled tasks it has, for the tab's count (Bots 0.24): read once per bot, then kept
+      // by the Schedules tab itself whenever it loads the list.
+      const [schedCount, setSchedCount] = useState(scheduleCounts.has(bot.id) ? scheduleCounts.get(bot.id) : 0);
+      useEffect(() => {
+        let alive = true;
+        if (scheduleCounts.has(bot.id)) {
+          setSchedCount(scheduleCounts.get(bot.id));
+          return undefined;
+        }
+        getJson('schedules?bot=' + encodeURIComponent(bot.id))
+          .then((r) => {
+            if (!alive || !Array.isArray(r && r.items)) return;
+            scheduleCounts.set(bot.id, r.items.length);
+            setSchedCount(r.items.length);
+          })
+          .catch(() => {});
+        return () => {
+          alive = false;
+        };
+      }, [bot.id]);
+      const counts = { tasks: openTaskCount(bot), skills: (bot.skills ?? []).length, apps: (bot.apps ?? []).length, memory: Number(bot.memoryNotes) || 0, schedules: schedCount };
       let body;
       if (tab === 'tasks') body = h(BotTasksTab, { key: bot.id, t, bot });
       else if (tab === 'profile') body = h(ProfileTab, { key: bot.id, t, bot, toast, catalog });
@@ -8331,6 +8300,38 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     function MemoryTab({ t, bot, env, toast, onSettings }) {
       const { data, reload } = useJson(`memory?bot=${encodeURIComponent(bot.id)}`, 15_000);
       const [busy, setBusy] = useState(false);
+  // Its own Hindsight bank (Bots 0.23.1): what this bot remembers across all its conversations, on top
+  // of whatever group it works in. Always shown: without the bridge a bank id can still be typed.
+  const [banks, setBanks] = useState(null);
+  const [banksGone, setBanksGone] = useState(false);
+  const [bank, setBank] = useState(bot.hindsight || '');
+  const [savingBank, setSavingBank] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    hsGet('banks')
+      .then((r) => {
+        if (!alive) return;
+        if (r && Array.isArray(r.items)) setBanks(r.items);
+        else setBanksGone(true);
+      })
+      .catch(() => alive && setBanksGone(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  useEffect(() => setBank(bot.hindsight || ''), [bot.id, bot.hindsight]);
+  const saveBank = (value) => {
+    setBank(value);
+    setSavingBank(true);
+    postJson('save', { bot: { id: bot.id, name: bot.name, handle: bot.handle, hindsight: value } })
+      .then((r) => {
+        if (r?.ok) {
+          toast(t('saved'));
+          void refreshState();
+        } else toast(r?.reason || t('saveFailed'), 'error');
+      })
+      .finally(() => setSavingBank(false));
+  };
       const name = bot.name || `@${bot.handle}`;
       const topic = data?.topic;
       const startTopic = () => {
@@ -8357,6 +8358,43 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         h(
           'div',
           { style: { maxWidth: 820, display: 'flex', flexDirection: 'column', gap: 26 } },
+        // The bot's own Hindsight bank, first thing on its Memory tab (Bots 0.23.1).
+        h(
+          Section,
+          { title: t('botMemory'), hint: t('botMemoryHint') },
+          banks === null && !banksGone
+            ? h('div', { style: { fontSize: TINY, color: C.faint } }, t('loading'))
+            : banksGone
+              ? h('input', {
+                  className: 'dshb-input',
+                  'data-dsh-bots-bot-bank-text': true,
+                  value: bank,
+                  placeholder: 'bots::bot::' + String(bot.handle || '').toLowerCase(),
+                  style: { maxWidth: 420 },
+                  onChange: (e) => setBank(e.target.value.trim()),
+                  onBlur: (e) => {
+                    if (e.target.value.trim() !== (bot.hindsight || '')) saveBank(e.target.value.trim());
+                  },
+                })
+              : h(
+                  'select',
+                  {
+                    className: 'dshb-input',
+                    'data-dsh-bots-bot-bank': true,
+                    value: bank,
+                    disabled: savingBank,
+                    style: { maxWidth: 420 },
+                    onChange: (e) => {
+                      const v = e.target.value;
+                      saveBank(v === NEW_BANK ? 'bots::bot::' + String(bot.handle || '').toLowerCase() : v);
+                    },
+                  },
+                  h('option', { value: '' }, t('hindsightNone')),
+                  h('option', { value: NEW_BANK }, t('botMemoryNew', { bank: 'bots::bot::' + (String(bot.handle || '').toLowerCase() || '...') })),
+                  (banks ?? []).map((b) => h('option', { key: b.bankId, value: b.bankId }, b.bankId + (b.factCount ? ' · ' + b.factCount : ''))),
+                ),
+          h('div', { 'data-dsh-bots-bot-bank-state': true, style: { fontSize: TINY, color: C.faint } }, bank ? t('botMemoryBound', { bank }) : t('botMemoryUnbound')),
+        ),
           h(
             Section,
             { title: t('memoryOf', { name }), hint: t('memoryHint', { name }), right: h('button', { type: 'button', className: 'dshb-link', style: { fontSize: TINY, whiteSpace: 'nowrap' }, onClick: onSettings }, t('memoryModelIs', { model: memModelText(t, data?.settings?.model) })) },

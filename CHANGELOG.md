@@ -5,6 +5,15 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.24.0 — 2026-12-06
+
+- **Binding a Hindsight bank moved to the bot's Memory tab**, out of the profile where it could not be found. Picking
+  one saves at once and the line under it says what is bound.
+- **The Schedules tab shows its count** now, like tasks, skills, apps and memory. The number only covered four tabs and
+  Schedules was missing; it is read once when a bot is opened and then kept fresh by the tab itself.
+- The memory section is still **always shown**: without the bridge it falls back to a text field for
+  `bots::bot::<handle>`, which saves the same way.
+
 ## 0.23.1 — 2026-12-06
 
 - **The Memory section can no longer hide itself.** In 0.23.0 it only rendered when the memory plugin's API answered, so

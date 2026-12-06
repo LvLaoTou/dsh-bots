@@ -3377,9 +3377,9 @@ test('threads: a Host that runs another Bots than this page says to restart Harn
   const stale = await threadsChat({ state: { botsVersion: '0.9.0' } });
   const [banner] = findAll(stale.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined);
   assert.equal(banner?.props['data-dsh-bots-version-stale'], '0.9.0');
-  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.23\.1\. Quit and reopen Harness/);
+  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.24\.0\. Quit and reopen Harness/);
   stale.hooks.runCleanups();
-  for (const state of [{ botsVersion: '0.23.1' }, { version: 7 }, {}]) {
+  for (const state of [{ botsVersion: '0.24.0' }, { version: 7 }, {}]) {
     const v = await threadsChat({ state });
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined).length, 0, JSON.stringify(state));
     v.hooks.runCleanups();
@@ -3878,18 +3878,28 @@ test('channels: GitHub Issues pairs nobody: it shows the repositories it watches
   });
 });
 
-test('0.23: a bot binds a Hindsight bank of its own on its Profile', async () => {
-  const v = await openTab('profile');
+test('0.23.1: a bot binds a Hindsight bank of its own, on its Memory tab', async () => {
+  const v = await openTab('memory');
   const [pick] = findAll(v.tree, (n) => n.props['data-dsh-bots-bot-bank'] !== undefined);
-  assert.ok(pick, 'the bank picker is on the profile');
+  assert.ok(pick, 'the bank picker is on the Memory tab, not buried in the profile');
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-memory'] !== undefined).length, 1, 'that is the Memory tab');
   const options = findAll(pick, (n) => n.type === 'option').map((o) => o.props.value);
   assert.ok(options.includes('workspace::default'), 'the banks it could use are listed');
   assert.ok(options.includes('__new__'), 'and one it can create for itself');
-  // Choosing one and saving sends it with the bot.
+  // Choosing one saves at once, and says what it is bound to.
   pick.props.onChange({ target: { value: 'workspace::default' } });
-  await v.rerender();
-  findAll(v.tree, (n) => n.props['data-dsh-bots-save'])[0].props.onClick();
   await flush();
   const saved = v.posts.filter((p) => p.path === '/__dsh_bots/save').at(-1);
   assert.equal(saved.body.bot.hindsight, 'workspace::default');
+  await v.rerender();
+  assert.match(collect(v.tree).join(' '), /Bound to workspace::default/);
+});
+
+test('0.24: the Schedules tab says how many there are', async () => {
+  const v = await openTab('chat');
+  await flush();
+  await v.rerender();
+  const tab = findAll(v.tree, (n) => n.props['data-dsh-bots-tab'] === 'schedules')[0];
+  assert.ok(tab, 'the tab exists');
+  assert.match(collect(tab).join(' '), new RegExp(`\\b${TASKS.length}\\b`), 'the count sits on the tab, before opening it');
 });
