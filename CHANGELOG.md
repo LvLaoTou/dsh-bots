@@ -5,6 +5,12 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.23.1 — 2026-12-06
+
+- **The Memory section can no longer hide itself.** In 0.23.0 it only rendered when the memory plugin's API answered, so
+  an unreachable bridge looked exactly like "this feature does not exist". It is always shown now: a bank list when the
+  bridge answers, a plain text field for `bots::bot::<handle>` when it does not, saved the same way.
+
 ## 0.23.0 — 2026-12-05
 
 - **One bot can be bound to a Hindsight bank of its own.** Its Profile has a new Memory section:
