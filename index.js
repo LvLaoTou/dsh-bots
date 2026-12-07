@@ -6998,6 +6998,19 @@ export function apply(ctx, config, deps = {}) {
      */
     'activity/log': {
       get: (url) => {
+        // A bot's own work, for its 1:1 chat (Bots 0.24.1): its home conversation and the tasks it runs.
+        const one = store.get(String(url.searchParams.get('bot') ?? ''));
+        if (one) {
+          const steps = [];
+          const who = { bot: one.id, handle: one.handle ?? '', name: one.name ?? one.handle ?? '' };
+          const mine = [one.sessionId, ...discussions.list({ botId: one.id, archived: false }).map((d) => d.sessionId), ...tickets.list({ botId: one.id, archived: false }).map((t) => t.sessionId)].filter(Boolean);
+          for (const sid of mine) {
+            for (const s of activity.history(sid)) steps.push({ ...s, ...who });
+            if (activity.get(sid)) steps.push({ at: nowMs(), kind: 'running', ...who });
+          }
+          steps.sort((a, b) => a.at - b.at);
+          return { ok: true, bot: one.handle ?? '', steps: steps.slice(-60) };
+        }
         const p = projects.get(String(url.searchParams.get('project') ?? ''));
         if (!p) return { ok: false, reason: 'no such project' };
         const steps = [];

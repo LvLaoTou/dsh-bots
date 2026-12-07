@@ -2134,6 +2134,20 @@ test('0.20: a round stops at its reply budget, so two bots cannot talk forever',
   void step;
 });
 
+test('0.24.1: a bot\'s own chat can show its steps', async (t) => {
+  const { api, h, dispose } = boardBoot();
+  t.after(dispose);
+  const forge = api.store.find('forge');
+  const opened = await api.request('POST', '/open', { id: forge.id });
+  h.tools.set('read', { name: 'read', execute: async () => ({ ok: true }) });
+  await h.step(opened.sessionId, { calls: [{ name: 'read', args: { path: 'notes.md' } }], answer: 'here' });
+  const log = await api.request('GET', `/activity/log?bot=${forge.id}`);
+  assert.equal(log.ok, true);
+  assert.ok(log.steps.length >= 1, 'the home conversation\'s steps are there');
+  assert.equal(log.steps[0].handle, forge.handle);
+  assert.equal(log.steps[0].tool, 'read');
+});
+
 test('0.23: a bot keeps the Hindsight bank it is bound to', async (t) => {
   const { api, h, dispose } = boardBoot();
   t.after(dispose);

@@ -5,6 +5,16 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.24.1 — 2026-12-07
+
+- **A single bot's chat shows its work too**, without closing and reopening the panel: the "Work · N steps" strip above the
+  composer now appears in a 1:1 conversation, fed by `/activity/log?bot=` (its home conversation, its discussions and
+  the tasks it is running).
+- The answer no longer waits for a reopen either: each step beat also reloads the messages in a 1:1 chat, so a written
+  reply shows up with it.
+- Two things this exposed, fixed with it: an empty chat keeps its suggestions instead of being replaced by the step
+  block, and a run of bot-to-bot lines is no longer split by step rows.
+
 ## 0.24.0 — 2026-12-06
 
 - **Binding a Hindsight bank moved to the bot's Memory tab**, out of the profile where it could not be found. Picking

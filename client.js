@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.24.0';
+    const BOTS_VERSION = '0.24.1';
     /** How close to a new topic Harness closing the panel counts as caused by it (it archived the conversation behind). */
     const ROTATE_WINDOW_MS = 3000;
     const R = '/__dsh_bots/';
@@ -1633,7 +1633,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
      */
     function MessageList({ t, items, botId, empty, fold = null, onReply, onRetry, movedIn, quoteOf, onQuote, steps = null }) {
       const count = items.length;
-      if (count === 0 && !(steps && steps.length)) return empty;
+      if (count === 0) return empty;
       const names = threadNamesOf(items);
       const rows = [];
       let lastDay = '';
@@ -1663,8 +1663,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           ),
         );
       shown.forEach((m, i) => {
-        // The steps taken before this message, then the message.
-        const before = dueSteps(toMs(m.at));
+        // (Steps attach after the traffic branch, so a run of bot-to-bot lines stays one group.)
+        const before = isTraffic(m) ? [] : dueSteps(toMs(m.at));
         if (before.length) rows.push(stepBlock(before, m.id || i));
         const at = toMs(m.at);
         let day = '';
@@ -3007,13 +3007,18 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       // What the members are doing, for the conversation itself (Bots 0.22.3): in a group only.
       const [stepData, setStepData] = useState(null);
       useEffect(() => {
-        if (!shared || !project) return undefined;
+        const scope = shared ? (project ? 'project=' + encodeURIComponent(project) : '') : 'bot=' + encodeURIComponent(bot.id);
+        if (!scope) return undefined;
         let alive = true;
         const load = () =>
           Promise.resolve()
-            .then(() => getJson('activity/log?project=' + encodeURIComponent(project)))
+            .then(() => getJson('activity/log?' + scope))
             .then((r) => {
-              if (alive && r && Array.isArray(r.steps)) setStepData(r);
+              if (!alive || !r || !Array.isArray(r.steps)) return;
+              setStepData(r);
+              // A 1:1 chat also reloads its messages on this beat (Bots 0.24.1): the answer is written when
+              // the turn ends, and the person should not have to close the panel to see it.
+              if (!shared) void reload();
             })
             .catch(() => {});
         void load();
@@ -3179,7 +3184,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                     onReply: replyTo,
                     onRetry: retry,
                     quoteOf: (m, prev) => chatQuote(m, prev, index),
-            steps: shared ? stepData && Array.isArray(stepData.steps) ? stepData.steps : [] : null,
+            steps: stepData && Array.isArray(stepData.steps) ? stepData.steps : [],
                     onQuote: (m) => openThread(threadOfMsg(m) || m.id),
                     empty: h(ChatEmpty, { t, bot, onPick: setText }),
                   }),
@@ -3196,7 +3201,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               h(AskCards, { t, sessionId: bot.sessionId, env, onAnswered: () => void reload() }),
               // The newest steps, right above the composer (Bots 0.22.5): the inline rows sit at the end of
               // a long conversation, which is exactly where nobody is looking while a bot works.
-              shared && stepData && Array.isArray(stepData.steps) && stepData.steps.length
+              stepData && Array.isArray(stepData.steps) && stepData.steps.length
                 ? h(
                     'div',
                     { 'data-dsh-bots-live-steps': stepData.steps.length, style: { display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 8, padding: '6px 10px', border: '1px solid ' + C.border1, borderRadius: 10 } },

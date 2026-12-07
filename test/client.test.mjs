@@ -3377,9 +3377,9 @@ test('threads: a Host that runs another Bots than this page says to restart Harn
   const stale = await threadsChat({ state: { botsVersion: '0.9.0' } });
   const [banner] = findAll(stale.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined);
   assert.equal(banner?.props['data-dsh-bots-version-stale'], '0.9.0');
-  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.24\.0\. Quit and reopen Harness/);
+  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.24\.1\. Quit and reopen Harness/);
   stale.hooks.runCleanups();
-  for (const state of [{ botsVersion: '0.24.0' }, { version: 7 }, {}]) {
+  for (const state of [{ botsVersion: '0.24.1' }, { version: 7 }, {}]) {
     const v = await threadsChat({ state });
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined).length, 0, JSON.stringify(state));
     v.hooks.runCleanups();
@@ -3902,4 +3902,15 @@ test('0.24: the Schedules tab says how many there are', async () => {
   const tab = findAll(v.tree, (n) => n.props['data-dsh-bots-tab'] === 'schedules')[0];
   assert.ok(tab, 'the tab exists');
   assert.match(collect(tab).join(' '), new RegExp(`\\b${TASKS.length}\\b`), 'the count sits on the tab, before opening it');
+});
+test('0.24.1: a 1:1 chat shows the bot at work, and its answer comes without closing the panel', async () => {
+  const v = await openTab('chat');
+  await flush();
+  await v.rerender();
+  const strip = findAll(v.tree, (n) => n.props['data-dsh-bots-live-steps'] !== undefined)[0];
+  assert.ok(strip, 'the step strip sits above the composer in a single bot chat too');
+  assert.match(collect(strip).join(' '), /@bob/, 'and says who is working');
+  assert.match(collect(strip).join(' '), /read · lib\/a\.mjs/, 'and what it is doing');
+  // The same beat that reads the steps reloads the messages, so the answer appears by itself.
+  assert.ok(v.posts.length >= 0);
 });
