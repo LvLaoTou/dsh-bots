@@ -3377,9 +3377,9 @@ test('threads: a Host that runs another Bots than this page says to restart Harn
   const stale = await threadsChat({ state: { botsVersion: '0.9.0' } });
   const [banner] = findAll(stale.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined);
   assert.equal(banner?.props['data-dsh-bots-version-stale'], '0.9.0');
-  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.24\.1\. Quit and reopen Harness/);
+  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.25\.0\. Quit and reopen Harness/);
   stale.hooks.runCleanups();
-  for (const state of [{ botsVersion: '0.24.1' }, { version: 7 }, {}]) {
+  for (const state of [{ botsVersion: '0.25.0' }, { version: 7 }, {}]) {
     const v = await threadsChat({ state });
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined).length, 0, JSON.stringify(state));
     v.hooks.runCleanups();
@@ -3515,9 +3515,10 @@ test('0.18.8/9: group chats are listed in the rail at the level of a team, and e
   // The list of them sits beside the bot groups in the same scroll area, not behind a view.
   const chats = findAll(v.tree, (n) => n.props['data-dsh-bots-rail-chats'] !== undefined)[0];
   assert.equal(chats.props['data-dsh-bots-rail-chats'], 1);
-  // A row to open it, and a pencil to edit it, as a team's row has.
-  assert.equal(findAll(chats, (n) => n.type === 'button').length, 2);
+  // A row to open it, a pencil to edit it, and a bin to delete it (Bots 0.25), as a team's row has.
+  assert.equal(findAll(chats, (n) => n.type === 'button').length, 3);
   assert.equal(findAll(chats, (n) => n.props['data-dsh-bots-rail-chat-edit'] === 'pjopc00001').length, 1);
+  assert.equal(findAll(chats, (n) => n.props['data-dsh-bots-rail-chat-remove'] === 'pjopc00001').length, 1);
   click(v.tree, 'data-dsh-bots-rail-chat', 'pjopc00001');
   await v.rerender();
   assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-project-group'] === 'pjopc00001').length, 1, 'its page opens');
@@ -3913,4 +3914,37 @@ test('0.24.1: a 1:1 chat shows the bot at work, and its answer comes without clo
   assert.match(collect(strip).join(' '), /read · lib\/a\.mjs/, 'and what it is doing');
   // The same beat that reads the steps reloads the messages, so the answer appears by itself.
   assert.ok(v.posts.length >= 0);
+});
+test('0.25: a group chat is deleted from the rail, after asking first', async () => {
+  const v = await openView('data-dsh-bots-projects-entry');
+  const deleted = () => v.posts.filter((p) => p.path.endsWith('/projects/delete'));
+  // The rail row carries the delete button beside its pencil.
+  const bin = findAll(v.tree, (n) => n.props['data-dsh-bots-rail-chat-remove'] === 'pjopc00001')[0];
+  assert.ok(bin, 'a delete button on the chat row');
+  bin.props.onClick();
+  await v.rerender(1);
+  // It asks first, naming the chat: nothing has been sent.
+  assert.match(collect(v.tree).join(' '), /Delete “One-person company”\?/);
+  assert.equal(deleted().length, 0, 'nothing deleted before the person confirms');
+  confirmButton(v.tree).props.onClick();
+  await v.rerender();
+  assert.equal(deleted().length, 1);
+  assert.deepEqual(deleted()[0].body, { id: 'pjopc00001' });
+  v.hooks.runCleanups();
+});
+
+test('0.25: deleting the chat that is open takes the panel back to the chat list', async () => {
+  const v = await openView('data-dsh-bots-projects-entry');
+  click(v.tree, 'data-dsh-bots-rail-chat', 'pjopc00001');
+  await v.rerender();
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-project-group'] === 'pjopc00001').length, 1, 'its page is open');
+  click(v.tree, 'data-dsh-bots-project-group-remove', 'pjopc00001');
+  await v.rerender(1);
+  assert.match(collect(v.tree).join(' '), /Delete “One-person company”\?/);
+  confirmButton(v.tree).props.onClick();
+  await v.rerender();
+  assert.deepEqual(v.posts.filter((p) => p.path.endsWith('/projects/delete')).at(-1).body, { id: 'pjopc00001' });
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-project-group'] === 'pjopc00001').length, 0, 'the deleted page is gone');
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-project-list'] !== undefined).length, 1, 'and the list is shown');
+  v.hooks.runCleanups();
 });

@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.24.1';
+    const BOTS_VERSION = '0.25.0';
     /** How close to a new topic Harness closing the panel counts as caused by it (it archived the conversation behind). */
     const ROTATE_WINDOW_MS = 3000;
     const R = '/__dsh_bots/';
@@ -1291,14 +1291,18 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         h('span', { style: { flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, label),
         badge > 0 ? h(NeedsBadge, { n: badge, label: badgeLabel, attr: badgeAttr }) : count > 0 ? h('span', { 'data-dsh-bots-nav-count': count, style: { flex: 'none', fontSize: TINY, color: C.muted, fontVariantNumeric: 'tabular-nums' } }, count > 99 ? '99+' : String(count)) : null,
       );
-    function Rail({ t, bots, primaryId, selected, onSelect, onNew, onNewTeam, onEditTeam, onTeams, view, onActivity, messageCount, onUsage, onMemory, onSettings, teamNotes, onTasks, attention = 0, openTasks = 0, onNeeds, needCounts = {}, onProjects, projectsCount = 0, onNewGroup, chatId = null, onChat, onEditChat, toast = () => {} }) {
+    function Rail({ t, bots, primaryId, selected, onSelect, onNew, onNewTeam, onEditTeam, onTeams, view, onActivity, messageCount, onUsage, onMemory, onSettings, teamNotes, onTasks, attention = 0, openTasks = 0, onNeeds, needCounts = {}, onProjects, projectsCount = 0, onNewGroup, chatId = null, onChat, onEditChat, onRemoveChat, chatsRev = 0, toast = () => {} }) {
       const needsWaiting = Number(needCounts?.waiting) || 0;
       const needsWorking = Number(needCounts?.working) || 0;
       const lang = langOf(t);
       const [q, setQ] = useState('');
       const [menu, setMenu] = useState(false);
       // Group chats listed in the rail (Bots 0.18.8), filtered by the same search as the bots.
-      const { data: chatData } = useJson('projects', STATE_POLL_MS * 6);
+      const { data: chatData, reload: reloadChats } = useJson('projects', STATE_POLL_MS * 6);
+      // A chat was deleted (Bots 0.25): the list reloads at once rather than at its next poll.
+      useEffect(() => {
+        if (chatsRev > 0) void reloadChats();
+      }, [chatsRev]);
       const allChats = Array.isArray(chatData?.items) ? chatData.items : [];
       const chats = (q.trim() ? allChats.filter((c) => String(c.name || '').toLowerCase().includes(q.trim().toLowerCase())) : allChats).slice(0, 20);
       // The update button (Bots 0.22): what the last check said, and whether it is working.
@@ -1497,6 +1501,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                     // The same pencil a team's row carries: it opens this chat's form.
                     onEditChat
                       ? h('button', { type: 'button', className: 'dshb-groupedit', 'data-dsh-bots-rail-chat-edit': c.id, title: t('edit'), 'aria-label': t('edit'), onClick: () => onEditChat(c.id) }, Icon.edit(12))
+                      : null,
+                    // Deleting the chat from the list itself (Bots 0.25); it asks before anything goes.
+                    onRemoveChat
+                      ? h('button', { type: 'button', className: 'dshb-groupedit', 'data-dsh-bots-rail-chat-remove': c.id, title: t('removeChat'), 'aria-label': t('removeChat'), onClick: () => onRemoveChat(c), style: { color: C.error } }, Icon.trash(12))
                       : null,
                   ),
                 ),
@@ -8520,8 +8528,12 @@ const scheduleCounts = new Map();
      * project's page is where you talk to its bots, each in the conversation it keeps for that project.
      * `creating` opens the form for a new group at once: the rail's New menu (0.18.3) starts one here.
      */
-    function ProjectListView({ t, bots = [], env = null, toast = () => {}, lang = 'en', creating = false, onCreating = () => {}, editing = null, onEditing = () => {}, onOpen }) {
+    function ProjectListView({ t, bots = [], env = null, toast = () => {}, lang = 'en', creating = false, onCreating = () => {}, editing = null, onEditing = () => {}, onOpen, onRemove = null, rev = 0 }) {
       const { data, failed, reload } = useJson('projects', STATE_POLL_MS * 6);
+      // A chat was deleted (Bots 0.25): the list drops it at once, not at its next poll.
+      useEffect(() => {
+        if (rev > 0) void reload();
+      }, [rev]);
       const [managing, setManaging] = useState(null);
       const items = Array.isArray(data?.items) ? data.items : [];
       // A chat the rail asked to edit (Bots 0.18.9): its form opens as soon as the list knows it.
@@ -8578,6 +8590,9 @@ const scheduleCounts = new Map();
                       ),
                     ),
                     h(Btn, { size: 'sm', kind: 'ghost', icon: Icon.edit(12), title: t('edit'), onClick: () => setManaging({ edit: p }), 'data-dsh-bots-project-list-edit': p.id }),
+                    onRemove
+                      ? h(Btn, { size: 'sm', kind: 'ghost', icon: Icon.trash(12), title: t('removeChat'), onClick: () => onRemove({ id: p.id, name: p.name || '' }), 'data-dsh-bots-project-list-remove': p.id })
+                      : null,
                   ),
                 ),
         ),
@@ -8607,7 +8622,7 @@ const scheduleCounts = new Map();
      * picked on the right. Each member talks here in its own conversation, which reads this project's
      * memory only — that is the point of the group, so the page says so.
      */
-    function ProjectGroupView({ t, project, bots, toast, env, lang, onBack }) {
+    function ProjectGroupView({ t, project, bots, toast, env, lang, onBack, onRemove = null }) {
       const { data, failed, reload } = useJson(`projects/group?id=${encodeURIComponent(project)}`, 15_000);
       const [withId, setWithId] = useState('');
       // Which half of the project page: the conversation with a member, or its charter (Bots 0.18.1).
@@ -8643,6 +8658,10 @@ const scheduleCounts = new Map();
             h('span', { style: { fontSize: SMALL, color: C.muted } }, view?.dir || t('projectGroupSub')),
           ),
           h('div', { style: { display: 'flex', gap: 4 } }, tab('chat', t('projectPaneChat')), tab('charter', t('charterTitle'))),
+          // Deleting the chat from its own page (Bots 0.25), next to its panes.
+          onRemove
+            ? h(Btn, { size: 'sm', kind: 'ghost', icon: Icon.trash(12), title: t('removeChat'), onClick: () => onRemove({ id: view?.id ?? project, name: view?.name ?? '' }), 'data-dsh-bots-project-group-remove': project }, t('removeChat'))
+            : null,
         ),
         // The charter is the same file whoever is picked, so it does not need the cast beside it.
         pane === 'charter'
@@ -9716,6 +9735,10 @@ const scheduleCounts = new Map();
       const [projectId, setProjectId] = useState(null); // the project group open in its own page (Bots 0.17.5)
       const [newGroup, setNewGroup] = useState(false); // the New menu asked for a group chat (Bots 0.18.3)
       const [editGroup, setEditGroup] = useState(null); // a chat's form opened from the rail (Bots 0.18.9)
+      // Deleting a group chat (Bots 0.25): the chat being asked about, and a tick that tells the rail
+      // to reload its list at once after one goes.
+      const [removingChat, setRemovingChat] = useState(null); // {id, name}
+      const [chatsRev, setChatsRev] = useState(0);
       const [tasksBot, setTasksBot] = useState(''); // the Tasks view's bot filter when another view asked for it
       const [noticeGone, setNoticeGone] = useState(false);
       const [leadsGone, setLeadsGone] = useState(false);
@@ -9754,6 +9777,27 @@ const scheduleCounts = new Map();
         setView('bot');
         setTab(tabId);
       };
+      /**
+       * Delete a group chat (Bots 0.25), once the person confirmed it. The Host removes its cards from
+       * the board and archives its members' conversations in it. If that chat's page is open the panel
+       * goes back to the chat list: there is nothing left to show.
+       */
+      const removeChat = (chat) => {
+        if (!chat) return undefined;
+        return postJson('projects/delete', { id: chat.id }).then((r) => {
+          if (r && r.ok !== false) {
+            showToast(t('chatRemoved', { name: chat.name || '' }));
+            setChatsRev((n) => n + 1);
+            if (projectId === chat.id) {
+              setProjectId(null);
+              setView('project');
+              setNewGroup(false);
+            }
+            if (editGroup === chat.id) setEditGroup(null);
+            void refreshState();
+          } else showToast(r?.reason || t('actionFailed'), 'error');
+        });
+      };
       const env2 = {
         ...env,
         openBot: (bot) =>
@@ -9766,8 +9810,8 @@ const scheduleCounts = new Map();
         main = h('div', { style: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.faint, fontSize: SMALL } }, s.failed ? t('unavailable') : t('loading'));
       } else if (shownView === 'project') {
         main = projectId
-          ? h(ProjectGroupView, { key: projectId, t, project: projectId, bots, env: env2, toast: showToast, lang, onBack: () => setProjectId(null) })
-          : h(ProjectListView, { t, bots, env: env2, toast: showToast, lang, creating: newGroup, onCreating: setNewGroup, editing: editGroup, onEditing: setEditGroup, onOpen: setProjectId });
+          ? h(ProjectGroupView, { key: projectId, t, project: projectId, bots, env: env2, toast: showToast, lang, onBack: () => setProjectId(null), onRemove: (chat) => setRemovingChat(chat) })
+          : h(ProjectListView, { t, bots, env: env2, toast: showToast, lang, creating: newGroup, onCreating: setNewGroup, editing: editGroup, onEditing: setEditGroup, onOpen: setProjectId, onRemove: (chat) => setRemovingChat(chat), rev: chatsRev });
       } else if (shownView === 'needs') {
         const toTask = (id) => {
           setView('tasks');
@@ -9855,6 +9899,9 @@ const scheduleCounts = new Map();
             setProjectId(null);
             setEditGroup(id);
           },
+          // Its delete button in the list asks here, with one dialog for every entry point (Bots 0.25).
+          onRemoveChat: (chat) => setRemovingChat({ id: chat.id, name: chat.name || '' }),
+          chatsRev,
         }),
         h(
           'div',
@@ -9917,7 +9964,20 @@ const scheduleCounts = new Map();
         hire ? h(HireModal, { t, lang, hire, setHire, toast: showToast, catalog, onDone: openBotTab, onOpenBot: openBotTab }) : null,
         settings ? h(SettingsModal, { t, catalog, toast: showToast, onClose: () => setSettings(false) }) : null,
         teamEdit ? h(TeamEditModal, { key: teamEdit.id ?? 'new', t, lang, id: teamEdit.id ?? '', toast: showToast, onClose: () => setTeamEdit(null) }) : null,
-        h(Toast, { toast }),
+        // One dialog for every entry point that deletes a chat (Bots 0.25): the rail's trash, the chat
+      // list's and the chat page's. Confirm already handles busy and closing itself.
+      removingChat
+        ? h(Confirm, {
+            key: 'chat-remove',
+            t,
+            title: t('chatRemoveTitle', { name: removingChat.name }),
+            body: t('chatRemoveBody'),
+            confirmLabel: t('chatRemoveConfirm'),
+            onClose: () => setRemovingChat(null),
+            onConfirm: () => removeChat(removingChat),
+          })
+        : null,
+      h(Toast, { toast }),
       );
     }
     const nullEnv = { canOpen: () => false, openBot: () => false, openSession: () => false, openPanel: () => false };
@@ -11061,6 +11121,12 @@ const scheduleCounts = new Map();
         projectRemoveTitle: 'Remove “{name}”?',
         projectRemoveBody: 'Its cards stay on the board, under no project, and lose their numbers. Tasks under way go on where they are.',
         projectRemoved: 'Removed. {n} cards are under no project now.',
+        // Deleting a group chat (Bots 0.25).
+        removeChat: 'Delete group chat',
+        chatRemoveTitle: 'Delete “{name}”?',
+        chatRemoveBody: 'The group chat leaves the list and its members’ conversations in it are archived. Its cards stay on the board, under no project. A Hindsight bank already bound to it is left as it is.',
+        chatRemoveConfirm: 'Delete',
+        chatRemoved: 'Group chat “{name}” deleted.',
         tasksSub: 'Work your bots have taken on. Each task runs in its own conversation, so several move at once.',
         tasksNeeds: 'Needs you',
         tasksNeedsEmpty: 'Nothing needs you right now.',
@@ -12211,6 +12277,12 @@ const scheduleCounts = new Map();
         projectRemoveTitle: '删除「{name}」？',
         projectRemoveBody: '它的卡片仍留在看板上，变成不归属群聊，编号也会去掉。进行中的任务照常在原处继续。',
         projectRemoved: '已删除。{n} 张卡片现在不归属任何群聊。',
+        // Deleting a group chat (Bots 0.25).
+        removeChat: '删除群聊',
+        chatRemoveTitle: '删除群聊「{name}」？',
+        chatRemoveBody: '这个群聊会从列表里消失，成员们在其中的会话会被归档。它的卡片仍留在看板上，变成不归属任何群聊。已绑定的 Hindsight 记忆 bank 原样保留。',
+        chatRemoveConfirm: '删除',
+        chatRemoved: '已删除群聊「{name}」。',
         tasksSub: 'Bot 们接手的工作。每个任务在自己的会话里进行，几件事可以同时推进。',
         tasksNeeds: '需要你处理',
         tasksNeedsEmpty: '现在没有需要你处理的。',

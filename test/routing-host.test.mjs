@@ -2800,3 +2800,20 @@ test('github: a labelled issue becomes a card of its repository\'s project; the 
   assert.equal((await api.request('GET', `/needs/${card.id}`)).status, 'done');
   env.dispose();
 });
+
+test('0.25: deleting a group chat removes it, its page and its members\' conversations', async (t) => {
+  const { api, h, dispose } = boardBoot();
+  t.after(dispose);
+  const forge = api.store.find('forge');
+  const { project } = await api.request('POST', '/projects/save', { project: { name: 'Delete me', key: 'DEL', members: [forge.id] } });
+  const opened = await api.request('POST', '/projects/session', { id: project.id, bot: forge.id });
+  assert.ok(h.agentsById.get(opened.sessionId), 'the group conversation is there to begin with');
+  const gone = await api.request('POST', '/projects/delete', { id: project.id });
+  assert.equal(gone.ok, true);
+  const list = await api.request('GET', '/projects');
+  assert.equal(list.items.some((p) => p.id === project.id), false, 'the chat is no longer listed');
+  const page = await api.request('GET', `/projects/group?id=${project.id}`);
+  assert.equal(page.ok, false, 'and its page is gone');
+  // The bot itself stays; only its conversation in that chat ended. It can be asked again, elsewhere.
+  assert.equal(Boolean(api.store.find('forge')), true);
+});

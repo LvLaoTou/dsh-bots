@@ -5,6 +5,17 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.25.0 — 2026-12-18
+
+- **Group chats can be deleted.** There is a delete button in three places: on every row of the left rail's group-chat
+  list (a bin beside the edit pencil), on every row of the chat list page, and in the header of an open chat.
+- Deleting asks first, naming the chat; only after confirming does it call `projects/delete`. The chat leaves the list,
+  its members' conversations in it are archived, its cards stay on the board under no project, and its own folder and
+  bound Hindsight bank are left alone.
+- If the chat being deleted is the one open, the panel goes back to the chat list instead of showing a chat that no
+  longer exists.
+- The left rail reloads its list right after a deletion instead of waiting for the next 30-second poll.
+
 ## 0.24.1 — 2026-12-07
 
 - **A single bot's chat shows its work too**, without closing and reopening the panel: the "Work · N steps" strip above the
