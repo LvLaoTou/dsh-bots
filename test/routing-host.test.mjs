@@ -2210,6 +2210,65 @@ test('0.25.1: a group chat prompt carries the shared memory recalled for the mes
   await settle();
 });
 
+test('0.25.2: a group bank and a bot bank that disagree are both shown, labelled, with a rule to say so', async (t) => {
+  const { api, h, dispose } = boardBoot();
+  const old = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = old;
+  });
+  t.after(dispose);
+  const forge = api.store.find('forge');
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/memories/recall')) {
+      const body = JSON.parse(init.body);
+      const which = String(url).includes('bots%3A%3Abot%3A%3Aforge') ? 'bot' : 'group';
+      asked.push(which);
+      return { ok: true, json: async () => ({ results: [{ text: which === 'bot' ? '定价是 12 美元' : '定价是 10 美元' }] }) };
+    }
+    return old(url, init);
+  };
+  await api.request('POST', '/save', { bot: { id: forge.id, name: forge.name, handle: forge.handle, hindsight: 'bots::bot::forge' } });
+  const { project } = await api.request('POST', '/projects/save', { project: { name: 'Conflict group', key: 'TG', members: [forge.id] } });
+  const sent = await api.request('POST', '/send', { to: forge.id, text: '这一版定价多少', project: project.id });
+  const prompt = promptOf(h.agentsById.get(sent.sessionId));
+  assert.deepEqual(asked.sort(), ['bot', 'group'], 'both banks were asked for this message');
+  assert.match(prompt, /What this group remembers \(Hindsight, shared bank bots::chat::TG\)/);
+  assert.match(prompt, /What this bot remembers \(Hindsight, bank bots::bot::forge\)/);
+  assert.match(prompt, /定价是 10 美元/, 'the group memory is there');
+  assert.match(prompt, /定价是 12 美元/, 'and so is the bot memory: neither replaces the other');
+  assert.match(prompt, /If these two memory blocks disagree about the same fact, do not silently pick one/);
+  await h.step(sent.sessionId, { answer: '收到' });
+  await settle();
+});
+
+test('0.25.2: the same bank named on both sides is in the prompt once', async (t) => {
+  const { api, h, dispose } = boardBoot();
+  const old = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = old;
+  });
+  t.after(dispose);
+  const forge = api.store.find('forge');
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/memories/recall')) {
+      return { ok: true, json: async () => ({ results: [{ text: '共用的那条记忆' }] }) };
+    }
+    return old(url, init);
+  };
+  await api.request('POST', '/save', { bot: { id: forge.id, name: forge.name, handle: forge.handle, hindsight: 'bots::chat::TG' } });
+  const { project } = await api.request('POST', '/projects/save', { project: { name: 'Shared bank group', key: 'TG', members: [forge.id] } });
+  const sent = await api.request('POST', '/send', { to: forge.id, text: '这一版定价多少', project: project.id });
+  const prompt = promptOf(h.agentsById.get(sent.sessionId));
+  assert.equal([...prompt.matchAll(/## What this (group|bot) remembers/g)].length, 1, 'one block only');
+  assert.match(prompt, /What this group remembers \(Hindsight, shared bank bots::chat::TG\)/);
+  assert.doesNotMatch(prompt, /What this bot remembers/);
+  assert.doesNotMatch(prompt, /do not silently pick one/, 'there is nothing to reconcile with itself');
+  assert.match(prompt, /共用的那条记忆/);
+  await h.step(sent.sessionId, { answer: '收到' });
+  await settle();
+});
+
 test('0.23: a bot keeps the Hindsight bank it is bound to', async (t) => {
   const { api, h, dispose } = boardBoot();
   t.after(dispose);

@@ -551,10 +551,19 @@ export function apply(ctx, config, deps = {}) {
                 : '';
               // Inside a group, its shared memory rides along (Bots 0.21): the same block for every member.
               // A bot bound to a bank of its own carries that too (Bots 0.23), in every conversation.
-              const groupBlock = group ? rememberedBy(group.id) : '';
-              const ownBlock = rememberedByBot(now?.id ?? bot.id);
-              const memo = [groupBlock, ownBlock].filter(Boolean).join('\n');
-              return memo ? `${base}\n${memo}` : base;
+              // When both sides name the same bank, it is read once: one block, not two copies of the
+              // same memories (Bots 0.25.2). Different banks are both shown, each labelled with its
+              // source, with a rule for a disagreement.
+              const gm = group ? groupMemory.get(group.id) : undefined;
+              const own = botMemory.get(now?.id ?? bot.id);
+              const sameBank = Boolean(gm && own && gm.bank && own.bank && gm.bank === own.bank);
+              const blocks = sameBank ? [gm.text] : [gm?.text, own?.text].filter(Boolean);
+              const apart = blocks.length === 2;
+              const conflictNote = apart
+                ? '\nIf these two memory blocks disagree about the same fact, do not silently pick one: say briefly what each says, go by what the person says now, and ask which should stand.'
+                : '';
+              const memo = blocks.join('\n');
+              return memo ? `${base}\n${memo}${conflictNote}` : base;
             },
           }),
         );
@@ -995,7 +1004,7 @@ export function apply(ctx, config, deps = {}) {
       botMemory.delete(bot.id);
       return;
     }
-    botMemory.set(bot.id, { text: memoryBlock(memories, { bank, audience: 'bot' }), at: nowMs() });
+    botMemory.set(bot.id, { text: memoryBlock(memories, { bank, audience: 'bot' }), bank, at: nowMs() });
   }
   /** What this bot remembers, for its own prompt; '' when it is bound to nothing or nothing matched. */
   const rememberedByBot = (botId) => botMemory.get(botId)?.text ?? '';
@@ -1020,12 +1029,13 @@ export function apply(ctx, config, deps = {}) {
   async function refreshGroupMemory(p, query) {
     const { apiUrl, map } = hindsightSettings();
     if (!apiUrl || !p?.key || !String(query ?? '').trim()) return;
-    const memories = await recallMemories({ apiUrl, bankId: bankForProject(p, map), query, timeoutMs: RECALL_TIMEOUT_MS });
+    const bank = bankForProject(p, map);
+    const memories = await recallMemories({ apiUrl, bankId: bank, query, timeoutMs: RECALL_TIMEOUT_MS });
     if (!memories.length) {
       groupMemory.delete(p.id);
       return;
     }
-    groupMemory.set(p.id, { text: memoryBlock(memories, { key: p.key }), at: nowMs() });
+    groupMemory.set(p.id, { text: memoryBlock(memories, { key: p.key }), bank, at: nowMs() });
   }
   /** What the group remembers, for the prompt; '' when nothing was read or nothing matched. */
   const rememberedBy = (projectId) => groupMemory.get(projectId)?.text ?? '';

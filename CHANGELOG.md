@@ -5,6 +5,15 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.25.2 — 2026-12-18
+
+- **When a group chat's bank and a bot's own bank are both bound:**
+  - **Different banks**: both recalls ride in the prompt, each labelled with its source (`What this group remembers … shared bank bots::chat::<KEY>` and `What this bot remembers … bank <the bot bank>`). Neither replaces or merges the other.
+  - **They disagree about the same fact**: nothing silently picks a winner. The prompt now says so explicitly: do not silently choose one, say briefly what each source says, go by what the person says now, and ask which should stand if it still matters.
+  - **The same bank named on both sides**: it is injected once (the group block), not twice.
+  - **Only one side bound, or only one recalled anything**: just that block.
+- Each memory cache now records the `bank` it was read from, so the same-bank case is detected rather than guessed.
+
 ## 0.25.1 — 2026-12-18
 
 - **Fixed: a group chat's shared memory never reached the prompt.** `projectGroupFor()` returned an object without an
