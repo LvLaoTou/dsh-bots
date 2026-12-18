@@ -2101,8 +2101,14 @@ test('0.20: a group message starts a round — the answer names someone, that me
   await api.request('POST', '/send', { to: forge.id, text: '开工吧', project: project.id });
   // The lead answers and hands it on by naming the other member.
   await h.step(opened.sessionId, { answer: '@scout 你先把方案写出来' });
-  await settle();
-  const toScout = api.store.messages({ project: project.id, bot: scout.id }).filter((m) => m.kind === 'user');
+  // The round reads the group's Hindsight memory for what was just said before it calls the next
+  // speaker (Bots 0.25.1), so give that lookup a moment instead of counting ticks.
+  const called = () => api.store.messages({ project: project.id, bot: scout.id }).filter((m) => m.kind === 'user');
+  let toScout = called();
+  for (let i = 0; i < 500 && toScout.length === 0; i += 1) {
+    await new Promise((r) => setTimeout(r, 10));
+    toScout = called();
+  }
   assert.equal(toScout.length, 1, 'the round called @scout');
   assert.match(toScout[0].text, /群聊接力/);
   assert.match(toScout[0].text, /@scout 你先把方案写出来/, 'it carries what the round said');
@@ -2146,6 +2152,62 @@ test('0.24.1: a bot\'s own chat can show its steps', async (t) => {
   assert.ok(log.steps.length >= 1, 'the home conversation\'s steps are there');
   assert.equal(log.steps[0].handle, forge.handle);
   assert.equal(log.steps[0].tool, 'read');
+});
+
+test('0.25.1: a bot answers the message that recalled its own bank memory', async (t) => {
+  const { api, h, dispose } = boardBoot();
+  const old = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = old;
+  });
+  t.after(dispose);
+  const forge = api.store.find('forge');
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/memories/recall')) {
+      asked.push({ url: String(url), body: JSON.parse(init.body) });
+      await new Promise((r) => setTimeout(r, 25));
+      return { ok: true, json: async () => ({ results: [{ text: '定价按美元结算' }] }) };
+    }
+    return old(url, init);
+  };
+  await api.request('POST', '/save', { bot: { id: forge.id, name: forge.name, handle: forge.handle, hindsight: 'bots::bot::forge' } });
+  const sid = await api.userSend(forge, '定价用什么货币');
+  assert.equal(asked.length, 1, 'its bank was asked once for this message');
+  assert.match(asked[0].url, /banks\/bots%3A%3Abot%3A%3Aforge\/memories\/recall$/);
+  assert.equal(asked[0].body.query, '定价用什么货币');
+  const prompt = promptOf(h.agentsById.get(sid));
+  assert.match(prompt, /What this bot remembers \(Hindsight, bank bots::bot::forge\)/);
+  assert.match(prompt, /定价按美元结算/, 'the block is in the prompt of the message it was read for');
+});
+
+test('0.25.1: a group chat prompt carries the shared memory recalled for the message', async (t) => {
+  const { api, h, dispose } = boardBoot();
+  const old = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = old;
+  });
+  t.after(dispose);
+  const forge = api.store.find('forge');
+  const scout = api.store.find('scout');
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/memories/recall')) {
+      asked.push({ url: String(url), body: JSON.parse(init.body) });
+      await new Promise((r) => setTimeout(r, 25));
+      return { ok: true, json: async () => ({ results: [{ text: '本周主推低糖奶茶' }] }) };
+    }
+    return old(url, init);
+  };
+  const { project } = await api.request('POST', '/projects/save', { project: { name: 'Test group', key: 'TG', members: [forge.id, scout.id] } });
+  const sent = await api.request('POST', '/send', { to: forge.id, text: '本周主推什么', project: project.id });
+  const prompt = promptOf(h.agentsById.get(sent.sessionId));
+  assert.ok(asked.some((a) => a.url.includes('banks/bots%3A%3Achat%3A%3ATG')), 'the group bank was asked');
+  assert.match(prompt, /What this group remembers \(Hindsight, shared bank bots::chat::TG\)/);
+  assert.match(prompt, /本周主推低糖奶茶/, 'the group block reaches the member answering this message');
+  // The round ends on an idle answer: no hand-on.
+  await h.step(sent.sessionId, { answer: '收到' });
+  await settle();
 });
 
 test('0.23: a bot keeps the Hindsight bank it is bound to', async (t) => {

@@ -4,6 +4,19 @@
 
 Bots 每个版本改了什么、升级后要做什么，新版本在前。有新版本时 Bots 会提醒你（见[更新](README.zh-CN.md#更新)）。
 
+## 0.25.1 — 2026-12-18
+
+- **修好了群聊共享记忆根本没进 prompt 的问题。** `projectGroupFor()` 返回的对象没有 `id` 字段，而 prompt 里取群聊
+  记忆用的是 `group.id`——拿到的是 `undefined`，所以 recall 明明成功、记忆块也存在，每个成员却永远看不到。现在把
+  `id: p.id` 加回去了。
+- **修好了召回和发消息的竞态。** 原来 `refreshBotMemory` / `refreshGroupMemory` 是 fire-and-forget：实测发给
+  agent 的消息 60ms 就交出去了，而 Hindsight 召回要 130-750ms——那一轮用的 prompt 里还没有记忆，下一条才带上。
+  现在**先 await 召回（上限 4 秒、失败静默），再交付消息**：1:1、群聊首条消息、群聊接力发言都按这个顺序。
+- bot 自己的记忆块不再冒用群聊标题（原来写「What this group remembers，shared bank bots::chat::<handle>」），
+  现在是「What this bot remembers (Hindsight, bank <绑定 bank>)」。
+- 用真实 Hindsight（`127.0.0.1:8888`，bank `bots::chat::AJ`，134 条事实）在宿主测试 harness 里跑通：`userSend`
+  返回时 1:1 和群聊的 prompt 里已经带有实际召回的条目，耗时约 250-740ms。
+
 ## 0.25.0 — 2026-12-18
 
 - **群聊可以删除了。** 三个入口都有删除按钮：左侧群聊列表每一行（编辑铅笔旁边的垃圾桶）、群聊列表页每一行、

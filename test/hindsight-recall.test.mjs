@@ -58,3 +58,10 @@ test('the block says the memory is shared, and stays within its budget', () => {
   assert.match(block, /^- 第 0 条/m);
   assert.doesNotMatch(block, /^- 第 39 条/m);
 });
+
+test('a bot block names the bank it came from, not a group key', () => {
+  const own = memoryBlock([{ text: '定价按美元结算' }], { bank: 'bots::bot::forge', audience: 'bot' });
+  assert.match(own, /What this bot remembers \(Hindsight, bank bots::bot::forge\)/);
+  assert.match(own, /own memory bank/);
+  assert.doesNotMatch(own, /Every member of this group/);
+});

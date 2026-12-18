@@ -5,6 +5,21 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.md#updates)).
 
+## 0.25.1 — 2026-12-18
+
+- **Fixed: a group chat's shared memory never reached the prompt.** `projectGroupFor()` returned an object without an
+  `id`, and the prompt asked `rememberedBy(group.id)` — which was `undefined`. The recall succeeded and the block was
+  stored, yet no member could ever see it. `id: p.id` is back.
+- **Fixed the recall/delivery race.** `refreshBotMemory` / `refreshGroupMemory` were fire-and-forget: a message was handed
+  to the agent in about 60ms, while Hindsight recall takes 130–750ms — the turn that asked for the memory went without it,
+  the next one had it. Now the recall is awaited (four-second cap, silent on failure) before the message is delivered:
+  a 1:1 chat, the first message of a group round, and a hand-on relay all wait for it.
+- A bot's own block no longer borrows the group heading ("What this group remembers, shared bank bots::chat::<handle>");
+  it now reads "What this bot remembers (Hindsight, bank <bound bank>)".
+- Verified against the real Hindsight service (`127.0.0.1:8888`, bank `bots::chat::AJ`, 134 facts) in the host test
+  harness: when `userSend` returned, both a 1:1 chat and a group chat prompt already carried actual recalled lines, in
+  about 250–740ms.
+
 ## 0.25.0 — 2026-12-18
 
 - **Group chats can be deleted.** There is a delete button in three places: on every row of the left rail's group-chat

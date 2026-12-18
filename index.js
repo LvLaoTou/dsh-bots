@@ -670,7 +670,7 @@ export function apply(ctx, config, deps = {}) {
       const p = projects.get(pair.projectId);
       if (!p) return undefined;
       const members = p.members.map((id) => store.get(id)).filter(Boolean);
-      return { key: p.key, name: p.name, brief: p.brief, dir: p.dir, lead: members[0], members, ...charterOf(p) };
+      return { id: p.id, key: p.key, name: p.name, brief: p.brief, dir: p.dir, lead: members[0], members, ...charterOf(p) };
     } catch (error) {
       ctx.logger?.warn?.(`bots: project group: ${error?.message ?? error}`);
       return undefined;
@@ -995,7 +995,7 @@ export function apply(ctx, config, deps = {}) {
       botMemory.delete(bot.id);
       return;
     }
-    botMemory.set(bot.id, { text: memoryBlock(memories, { key: bot.handle ?? bot.id }), at: nowMs() });
+    botMemory.set(bot.id, { text: memoryBlock(memories, { bank, audience: 'bot' }), at: nowMs() });
   }
   /** What this bot remembers, for its own prompt; '' when it is bound to nothing or nothing matched. */
   const rememberedByBot = (botId) => botMemory.get(botId)?.text ?? '';
@@ -1076,9 +1076,9 @@ export function apply(ctx, config, deps = {}) {
         if (!step.go) return;
         const target = step.next[0];
         depth += 1;
-        // The next speaker hears the round's memory refreshed against what was just said. Not
-        // awaited: a slow Hindsight must never hold the conversation up.
-        void refreshGroupMemory(p, String(last.text ?? '')).catch(() => {});
+        // The next speaker hears the round's memory refreshed against what was just said, waited for
+        // before they are messaged (Bots 0.25.1) so the block is in the prompt of that answer.
+        await refreshGroupMemory(p, String(last.text ?? '')).catch(() => {});
         const digest = groupDigest(p.id);
         const sent = await userSend(
           store.get(target.id),
@@ -2264,11 +2264,14 @@ export function apply(ctx, config, deps = {}) {
       if (!body && !refs.length) return { sessionId };
     } else await autoTopic(store.get(target.id) ?? target, 'user', project);
     const bot = store.get(target.id) ?? target;
-    // Its own memory, read for what is being said (Bots 0.23): never awaited, a slow Hindsight must not
-    // hold the message up.
-    void refreshBotMemory(bot, body).catch(() => {});
+    // Its own memory, read for what is being said (Bots 0.23), before the turn starts (Bots 0.25.1):
+    // started while the conversation is looked up and awaited before the message is handed over, so
+    // the bot answers THIS message with it instead of the next one. The recall is bounded by its
+    // timeout and never throws: a slow or absent Hindsight leaves the prompt without the block.
+    const ownMemory = refreshBotMemory(bot, body).catch(() => {});
     // Inside a project group, the bot answers in its conversation for that project (Bots 0.17.5).
     const agent = project ? await projectAgentOf(bot, project) : await agentOf(bot);
+    await ownMemory;
     const sid = agent.session.id;
     // A message to the dispatcher that starts with a card's reference goes to that card's task (Bots 0.13).
     const lead = !card && isRouterHome(bot, sid) ? leadingCard(body) : null;
@@ -6840,19 +6843,16 @@ export function apply(ctx, config, deps = {}) {
       post: async (body) => {
         const bot = store.get(String(body.to ?? ''));
         if (!bot) return { ok: false, reason: 'no such bot' };
+        const inGroup = String(body.project ?? '').trim();
+        const p = inGroup ? projects.get(inGroup) : null;
+        // The group's shared memory is read for this message BEFORE it is handed over (Bots 0.25.1):
+        // the members answering it must already have that block, not the one from the previous message.
+        if (p) await refreshGroupMemory(p, String(body.text ?? '')).catch(() => {});
         // `project` (Bots 0.17.5): talk to it inside that project group, in its conversation there.
         const sent = await userSend(bot, body.text, { replyTo: String(body.replyTo ?? ''), images: imageRefs(body.images), project: String(body.project ?? '') });
         // A message into a group starts a round (Bots 0.20): this bot answers, then whoever it names.
         // It runs on its own, so the person's message is acknowledged at once.
-        const inGroup = String(body.project ?? '').trim();
-        if (inGroup) {
-          const p = projects.get(inGroup);
-          if (p) {
-            // Read the group's shared memory for this message first, so the answer already has it.
-            void refreshGroupMemory(p, String(body.text ?? '')).catch(() => {});
-            void runGroupRound(p, bot.id, sent.sessionId).catch(() => {});
-          }
-        }
+        if (p) void runGroupRound(p, bot.id, sent.sessionId).catch(() => {});
         return { ok: true, sessionId: sent.sessionId, ...(sent.message ? { message: sent.message } : {}) };
       },
     },
